@@ -1,0 +1,47 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+exclude = ["fuzz"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+authors = ["MagicalTux"]
+repository = "https://github.com/KarpelesLab/argus"
+rust-version = "1.85"
+
+[workspace.dependencies]
+# Internal crates (path deps; never published)
+argus-util = { path = "crates/argus-util" }
+argus-geometry = { path = "crates/argus-geometry" }
+argus-ipc = { path = "crates/argus-ipc" }
+argus-protocol = { path = "crates/argus-protocol" }
+argus-platform = { path = "crates/argus-platform" }
+argus-compositor = { path = "crates/argus-compositor" }
+argus-dom = { path = "crates/argus-dom" }
+argus-html = { path = "crates/argus-html" }
+argus-gfx = { path = "crates/argus-gfx" }
+argus-image = { path = "crates/argus-image" }
+argus-css = { path = "crates/argus-css" }
+argus-style = { path = "crates/argus-style" }
+argus-layout = { path = "crates/argus-layout" }
+argus-script = { path = "crates/argus-script" }
+argus-domscript = { path = "crates/argus-domscript" }
+argus-browser = { path = "crates/argus-browser" }
+argus-content = { path = "crates/argus-content" }
+argus-services = { path = "crates/argus-services" }
+
+# OS-thin external deps (bindings to the system, no bundled C/C++).
+libc = "0.2"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+# Pragmatic for an early-stage engine; tightened over time.
+too_many_arguments = "allow"
+
+[profile.release]
+debug = 1
