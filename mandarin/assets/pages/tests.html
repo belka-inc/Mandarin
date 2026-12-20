@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Mandarin Rendering Tests</title>
+
+    <style>
+        html {
+            background-color: #141418;
+        }
+
+        body {
+            margin: 0;
+            padding: 32px;
+            background-color: #141418;
+            color: #eeeeee;
+            font-family: sans-serif;
+            font-size: 16px;
+        }
+
+        h1 {
+            color: #ff8800;
+            font-size: 38px;
+        }
+
+        h2 {
+            color: #ff9933;
+            font-size: 24px;
+        }
+
+        h3 {
+            color: #dddddd;
+        }
+
+        p {
+            line-height: 1.6;
+        }
+
+        .section {
+            background-color: #202026;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .secondary {
+            color: #9999aa;
+        }
+
+        .accent {
+            color: #ff8800;
+        }
+
+        .flex {
+            display: flex;
+            gap: 16px;
+            justify-content: center;
+        }
+
+        .box {
+            width: 140px;
+            height: 80px;
+            padding: 16px;
+            border-radius: 12px;
+            text-align: center;
+            color: #ffffff;
+        }
+
+        .orange {
+            background-color: #ff8800;
+        }
+
+        .blue {
+            background-color: #3978e8;
+        }
+
+        .green {
+            background-color: #28a66a;
+        }
+
+        .purple {
+            background-color: #9856df;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 12px;
+        }
+
+        .cell {
+            background-color: #353540;
+            padding: 25px;
+            border-radius: 10px;
+            text-align: center;
+        }
+
+        .rounded {
+            background-color: #ff8800;
+            width: 100px;
+            height: 100px;
+            border-radius: 50px;
+        }
+
+        .border {
+            border: 3px solid #ff8800;
+            border-radius: 16px;
+            padding: 20px;
+        }
+
+        .opacity {
+            background-color: #ff8800;
+            opacity: 0.5;
+            padding: 20px;
+        }
+
+        .shadow {
+            color: #ffffff;
+            font-size: 32px;
+            text-shadow: 3px 3px #ff8800;
+        }
+
+        .gradient {
+            height: 80px;
+            border-radius: 12px;
+            background: linear-gradient(
+                to right,
+                #ff8800,
+                #ff3355
+            );
+        }
+
+        .clip {
+            overflow: hidden;
+            width: 240px;
+            height: 50px;
+            background-color: #30303a;
+        }
+
+        .wide {
+            width: 500px;
+            background-color: #3978e8;
+            padding: 15px;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th {
+            background-color: #34343e;
+            padding: 12px;
+            text-align: left;
+        }
+
+        td {
+            padding: 12px;
+            border: 1px solid #454550;
+        }
+
+        a {
+            color: #ff9933;
+        }
+
+        code {
+            font-family: monospace;
+            color: #ffbb66;
+        }
+
+        pre {
+            background-color: #141418;
+            padding: 16px;
+            border-radius: 10px;
+            color: #dddddd;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 50px;
+            color: #888899;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>Mandarin Rendering Tests</h1>
+
+    <p class="secondary">
+        Mandarin Browser 0.0.1 — HTML & CSS Test Suite
+    </p>
+
+    <div class="section">
+        <h2>01. Typography</h2>
+
+        <h1>Heading 1</h1>
+        <h2>Heading 2</h2>
+        <h3>Heading 3</h3>
+        <h4>Heading 4</h4>
+        <h5>Heading 5</h5>
+        <h6>Heading 6</h6>
+
+        <p>Обычный текст</p>
+        <p><strong>Жирный текст</strong></p>
+        <p><em>Курсивный текст</em></p>
+        <p><u>Подчёркнутый текст</u></p>
+        <p><s>Зачёркнутый текст</s></p>
+        <p><strong><em>Жирный курсив</em></strong></p>
+    </div>
+
+    <div class="section">
+        <h2>02. Characters</h2>
+
+        <p>ABCDEFGHIJKLMNOPQRSTUVWXYZ</p>
+        <p>abcdefghijklmnopqrstuvwxyz</p>
+        <p>АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ</p>
+        <p>абвгдеёжзийклмнопрстуфхцчшщъыьэюя</p>
+        <p>0123456789</p>
+        <p>! @ # $ % ^ &amp; * ( ) + =</p>
+        <p>← ↑ → ↓ ✓ ✕ ★ © ® ™</p>
+        <p>日本語 中文 한국어 العربية</p>
+    </div>
+
+    <div class="section">
+        <h2>03. Colors</h2>
+
+        <p style="color: #ff5555;">Red</p>
+        <p style="color: #55ff55;">Green</p>
+        <p style="color: #5599ff;">Blue</p>
+        <p style="color: #ff8800;">Mandarin Orange</p>
+        <p style="color: #ffffff;">White</p>
+    </div>
+
+    <div class="section">
+        <h2>04. Flexbox</h2>
+
+        <div class="flex">
+            <div class="box orange">One</div>
+            <div class="box blue">Two</div>
+            <div class="box green">Three</div>
+            <div class="box purple">Four</div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>05. CSS Grid</h2>
+
+        <div class="grid">
+            <div class="cell">1</div>
+            <div class="cell">2</div>
+            <div class="cell">3</div>
+            <div class="cell">4</div>
+            <div class="cell">5</div>
+            <div class="cell">6</div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>06. Border Radius</h2>
+
+        <div class="rounded"></div>
+    </div>
+
+    <div class="section">
+        <h2>07. Borders</h2>
+
+        <div class="border">
+            Rounded orange border
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>08. Opacity</h2>
+
+        <div class="opacity">
+            Opacity 50%
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>09. Text Shadow</h2>
+
+        <p class="shadow">Mandarin</p>
+    </div>
+
+    <div class="section">
+        <h2>10. Gradients</h2>
+
+        <div class="gradient"></div>
+    </div>
+
+    <div class="section">
+        <h2>11. Overflow Hidden</h2>
+
+        <div class="clip">
+            <div class="wide">
+                This content should be clipped
+            </div>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>12. Tables</h2>
+
+        <table>
+            <tr>
+                <th>Component</th>
+                <th>Technology</th>
+            </tr>
+            <tr>
+                <td>HTML</td>
+                <td>Argus</td>
+            </tr>
+            <tr>
+                <td>Graphics</td>
+                <td>Mandarin Renderer</td>
+            </tr>
+            <tr>
+                <td>Language</td>
+                <td>Rust</td>
+            </tr>
+        </table>
+    </div>
+
+    <div class="section">
+        <h2>13. Lists</h2>
+
+        <ul>
+            <li>Mandarin Browser</li>
+            <li>Argus Engine</li>
+            <li>Pure Rust</li>
+        </ul>
+
+        <ol>
+            <li>HTML</li>
+            <li>CSS</li>
+            <li>JavaScript</li>
+        </ol>
+    </div>
+
+    <div class="section">
+        <h2>14. Code</h2>
+
+        <pre><code>fn main() {
+    println!("Hello, Mandarin!");
+}</code></pre>
+    </div>
+
+    <div class="section">
+        <h2>15. Links</h2>
+
+        <p><a href="https://github.com">GitHub</a></p>
+        <p><a href="https://example.com">Example</a></p>
+        <p><a href="mandarin://newtab">New Tab</a></p>
+    </div>
+
+    <div class="section">
+        <h2>16. Text Wrapping</h2>
+
+        <p>
+            Mandarin является экспериментальным браузером,
+            написанным на языке Rust. Эта секция предназначена
+            для проверки автоматического переноса длинного текста,
+            расчёта ширины строк, межстрочных интервалов и поведения
+            документа при изменении размеров окна браузера.
+        </p>
+    </div>
+
+    <div class="footer">
+        End of rendering tests — Mandarin 0.0.1
+    </div>
+
+    <section>
+        <h2>17. Font Manager</h2>
+
+        <p>Mandarin Browser Regular</p>
+        <p><strong>Mandarin Browser Bold</strong></p>
+        <p><em>Mandarin Browser Italic</em></p>
+        <p><strong><em>Mandarin Browser Bold Italic</em></strong></p>
+
+        <p>Обычный русский текст</p>
+        <p><strong>Жирный русский текст</strong></p>
+        <p><em>Курсивный русский текст</em></p>
+        <p><strong><em>Жирный курсивный русский текст</em></strong></p>
+    </section>
+
+    <section>
+        <h2>18. Monospace</h2>
+
+        <p>iiiiiiiiii</p>
+        <p>WWWWWWWWWW</p>
+
+        <pre style="font-family: monospace; font-size: 18px;">iiiiiiiiii&#10;WWWWWWWWWW&#10;0123456789&#10;abcdefghij&#10;ABCDEFGHIJ</pre>
+
+        <pre style="font-family: monospace; font-size: 18px;">fn main() {&#10;    let browser = "Mandarin";&#10;    let version = "0.0.1";&#10;&#10;    println!("{} {}", browser, version);&#10;}</pre>
+    </section>
+
+    <section>
+        <h2>19. International Fonts</h2>
+
+        <p>English: Hello, Mandarin!</p>
+        <p>Русский: Привет, Мандарин!</p>
+        <p>Українська: Привіт, Мандарин!</p>
+        <p>Deutsch: Grüße aus Deutschland!</p>
+        <p>Français: Bonjour à tous!</p>
+        <p>Ελληνικά: Καλημέρα κόσμε!</p>
+        <p>中文: 你好，世界！</p>
+        <p>日本語: こんにちは世界！</p>
+        <p>한국어: 안녕하세요 세계!</p>
+        <p>العربية: مرحبا بالعالم</p>
+        <p>עברית: שלום עולם</p>
+    </section>
+
+    <section>
+        <h2>20. Symbols</h2>
+
+        <p style="font-size: 24px;">← ↑ → ↓ ↔ ↕ ↖ ↗ ↘ ↙</p>
+        <p style="font-size: 24px;">✓ ✔ ✗ ✘ ★ ☆ ♥ ♣ ♦ ♠</p>
+        <p style="font-size: 24px;">© ® ™ € £ ¥ ₽ ₩</p>
+        <p style="font-size: 24px;">∞ ≠ ≤ ≥ ± × ÷ √ ∑ ∫</p>
+        <p style="font-size: 24px;">● ○ ■ □ ▲ △ ▼ ▽</p>
+        <p style="font-size: 24px;">☀ ☁ ☂ ☃ ☎ ⚙ ⚡</p>
+    </section>
+
+    <section>
+        <h2>21. Font Sizes</h2>
+
+        <p style="font-size: 10px;">Mandarin 10px</p>
+        <p style="font-size: 12px;">Mandarin 12px</p>
+        <p style="font-size: 14px;">Mandarin 14px</p>
+        <p style="font-size: 16px;">Mandarin 16px</p>
+        <p style="font-size: 18px;">Mandarin 18px</p>
+        <p style="font-size: 24px;">Mandarin 24px</p>
+        <p style="font-size: 32px;">Mandarin 32px</p>
+        <p style="font-size: 48px;">Mandarin 48px</p>
+        <p style="font-size: 64px;">Mandarin 64px</p>
+        <p style="font-size: 96px;">Mandarin 96px</p>
+    </section>
+
+    <section>
+        <h2>22. Mixed Font Fallback</h2>
+
+        <p style="font-size: 24px;">
+            Mandarin — Мандарин — 中文 — 日本語 — 한국어
+        </p>
+
+        <p style="font-size: 24px;">
+            Rust → HTML → CSS → Layout → Renderer ✓
+        </p>
+
+        <p style="font-size: 24px;">
+            ABC xyz 123 ★ 你好 Привет こんにちは
+        </p>
+    </section>
+
+</body>
+</html>
