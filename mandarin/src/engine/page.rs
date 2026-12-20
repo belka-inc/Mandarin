@@ -2,6 +2,7 @@ use argus_dom::Document;
 
 pub struct Page {
     pub url: String,
+    pub html: String,
     pub document: Document,
 }
 
@@ -11,6 +12,7 @@ impl Page {
 
         Self {
             url: url.into(),
+            html: html.to_string(),
             document,
         }
     }

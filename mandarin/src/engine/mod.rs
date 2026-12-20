@@ -9,6 +9,7 @@ pub mod renderer;
 pub mod scroll;
 use crate::typography::TextEngine;
 use std::sync::Arc;
+use std::collections::HashMap;
 
 use std::time::Instant;
 
@@ -111,6 +112,9 @@ pub struct Engine {
     pub toolbar: ToolbarState,
     /// Canvas color declared by the page (`html`/`body` background).
     pub page_background: Option<u32>,
+    /// Persistent page storage and deterministic JS event history.
+    pub js_storage: HashMap<String, String>,
+    pub js_events: Vec<argus_domscript::Interaction>,
     pixels: Vec<u32>,
     width: u32,
     height: u32,
@@ -186,6 +190,8 @@ impl Engine {
             focus: None,
             toolbar,
             page_background: None,
+            js_storage: HashMap::new(),
+            js_events: Vec::new(),
             pixels: Vec::new(),
             width: 0,
             height: 0,

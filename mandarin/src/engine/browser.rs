@@ -198,7 +198,9 @@ impl Engine {
     pub fn load_page(&mut self, url: &str, html: &str, record: bool) -> bool {
         self.blur_field();
         self.page = Page::from_html(url, html);
+        self.js_events.clear();
         input::ensure_field_ids(&mut self.page.document);
+        self.run_page_scripts();
         self.page_background = navigation::page_background(html);
         self.scroll.reset();
         self.invalidate();
@@ -216,6 +218,41 @@ impl Engine {
 
         println!("[Argus] Loaded {}", self.page.url);
 
+        true
+    }
+
+    /// Execute inline JavaScript through Argus's DOM/JS bridge. Mutations are
+    /// applied in place before layout and hit-testing run.
+    fn run_page_scripts(&mut self) {
+        let console = argus_domscript::apply_scripts_session(
+            &mut self.page.document,
+            &self.js_events,
+            &mut self.js_storage,
+        );
+
+        if let Some(console) = console {
+            for line in console.lines() {
+                println!("[JavaScript] {line}");
+            }
+        }
+
+        self.invalidate();
+    }
+
+    /// Replay a click through Argus's deterministic JS event bridge.
+    fn dispatch_script_click(&mut self, id: &str) -> bool {
+        if !self.page.html.contains("<script") {
+            return false;
+        }
+
+        self.js_events.push(argus_domscript::Interaction {
+            kind: "id".to_string(),
+            val: id.to_string(),
+            event: "click".to_string(),
+        });
+        self.page.document = argus_html::parse(&self.page.html);
+        input::ensure_field_ids(&mut self.page.document);
+        self.run_page_scripts();
         true
     }
 
@@ -473,7 +510,7 @@ impl Engine {
     pub fn page_click(&mut self, x: f32, y: f32) -> bool {
         enum Action {
             Post(String, String),
-            Link(String),
+            Link(String, Option<String>),
             Element(String),
             Clear,
         }
@@ -490,7 +527,7 @@ impl Engine {
             if let Some(submit) = layout.submits.iter().rev().find(|s| s.contains(x, page_y)) {
                 Action::Post(submit.action.clone(), submit.body.clone())
             } else if let Some(link) = layout.links.iter().rev().find(|l| l.contains(x, page_y)) {
-                Action::Link(link.href.clone())
+                Action::Link(link.href.clone(), layout.element_at(x, page_y).map(str::to_string))
             } else if let Some(id) = layout.element_at(x, page_y) {
                 Action::Element(id.to_string())
             } else {
@@ -503,8 +540,16 @@ impl Engine {
                 let url = navigation::resolve_href(&self.page.url, &action);
                 self.fetch_remote(url, Some(body), true)
             }
-            Action::Link(href) => self.click_href(&href),
-            Action::Element(id) => self.click_element(&id),
+            Action::Link(href, id) => {
+                if let Some(id) = id {
+                    self.dispatch_script_click(&id);
+                }
+                self.click_href(&href)
+            }
+            Action::Element(id) => {
+                let script_changed = self.dispatch_script_click(&id);
+                script_changed | self.click_element(&id)
+            }
             Action::Clear => self.blur_field(),
         };
 
