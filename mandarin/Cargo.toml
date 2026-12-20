@@ -1,0 +1,52 @@
+[package]
+name = "mandarin"
+version = "0.0.1"
+edition = "2024"
+description = "Mandarin Web Browser"
+
+[dependencies]
+
+# ==========================
+# Window & Rendering
+# ==========================
+
+winit = "0.30"
+softbuffer = "0.4"
+
+# ==========================
+# Argus Engine
+# ==========================
+
+argus-geometry = { path = "../argus/crates/argus-geometry" }
+argus-util = { path = "../argus/crates/argus-util" }
+
+# HTML & DOM
+argus-dom = { path = "../argus/crates/argus-dom" }
+argus-html = { path = "../argus/crates/argus-html" }
+
+# CSS & Styling
+argus-css = { path = "../argus/crates/argus-css" }
+argus-style = { path = "../argus/crates/argus-style" }
+
+# Layout & Graphics
+argus-layout = { path = "../argus/crates/argus-layout" }
+argus-gfx = { path = "../argus/crates/argus-gfx" }
+argus-image = { path = "../argus/crates/argus-image" }
+
+# JavaScript
+argus-script = { path = "../argus/crates/argus-script" }
+argus-domscript = { path = "../argus/crates/argus-domscript" }
+tiny-skia = { version = "0.11", default-features = false, features = ["std"] }
+fontdue = "0.9"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
