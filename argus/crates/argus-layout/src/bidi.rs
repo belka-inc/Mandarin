@@ -18,6 +18,22 @@
 
 use oxideav_scribe::bidi::{bidi_class, resolve_neutral_types, resolve_weak_types, BidiClass};
 
+fn is_combining_mark(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x0300..=0x036F
+            | 0x0591..=0x05BD
+            | 0x05BF
+            | 0x05C1..=0x05C2
+            | 0x05C4..=0x05C5
+            | 0x05C7
+            | 0x0610..=0x061A
+            | 0x064B..=0x065F
+            | 0x0670
+            | 0x06D6..=0x06ED
+    )
+}
+
 /// Reorder `text` from logical into visual order for left-to-right painting,
 /// returning `None` when the text contains no right-to-left character (so the
 /// caller keeps the original string and pays nothing for pure-LTR content).
@@ -31,27 +47,42 @@ pub(crate) fn reorder_visual(text: &str) -> Option<String> {
     // doesn't, so reshaped Arabic still reorders.
     let eff_class = |c: char| match c as u32 {
         0xFB50..=0xFDFF | 0xFE70..=0xFEFF => BidiClass::AL,
+        _ if is_combining_mark(c) => BidiClass::NSM,
         _ => bidi_class(c),
     };
+    // Keep each non-spacing mark attached to the preceding base character. L2
+    // reverses visual runs, but must never move an Arabic haraka or Hebrew niqqud
+    // onto the neighbouring glyph.
+    let mut clusters: Vec<Vec<char>> = Vec::new();
+    for c in chars.iter().copied() {
+        if matches!(eff_class(c), BidiClass::NSM) {
+            if let Some(cluster) = clusters.last_mut() {
+                cluster.push(c);
+                continue;
+            }
+        }
+        clusters.push(vec![c]);
+    }
+
     // Fast path: nothing right-to-left → no reordering needed.
-    let has_rtl = chars
+    let has_rtl = clusters
         .iter()
-        .any(|&c| matches!(eff_class(c), BidiClass::R | BidiClass::AL | BidiClass::AN));
+        .any(|cluster| matches!(eff_class(cluster[0]), BidiClass::R | BidiClass::AL | BidiClass::AN));
     if !has_rtl {
         return None;
     }
 
     // Paragraph embedding level from the first strong character (UAX #9 P2/P3):
     // L → 0 (LTR), R/AL → 1 (RTL). Defaults to LTR.
-    let base = chars
+    let base = clusters
         .iter()
-        .find_map(|&c| match eff_class(c) {
+        .find_map(|cluster| match eff_class(cluster[0]) {
             BidiClass::L => Some(0),
             BidiClass::R | BidiClass::AL => Some(1),
             _ => None,
         })
         .unwrap_or(0);
-    let mut classes: Vec<BidiClass> = chars.iter().map(|&c| eff_class(c)).collect();
+    let mut classes: Vec<BidiClass> = clusters.iter().map(|cluster| eff_class(cluster[0])).collect();
     let sos = if base % 2 == 0 { BidiClass::L } else { BidiClass::R };
     // No explicit embeddings, so the whole text is one level run: sos == eos.
     resolve_weak_types(&mut classes, sos, sos);
@@ -65,8 +96,8 @@ pub(crate) fn reorder_visual(text: &str) -> Option<String> {
 
     // L1: trailing whitespace (and segment separators) on the line reset to the
     // base level so it sits on the base-direction side.
-    for i in (0..chars.len()).rev() {
-        match eff_class(chars[i]) {
+    for i in (0..clusters.len()).rev() {
+        match eff_class(clusters[i][0]) {
             BidiClass::WS | BidiClass::S | BidiClass::B | BidiClass::BN => levels[i] = base,
             _ => break,
         }
@@ -75,7 +106,10 @@ pub(crate) fn reorder_visual(text: &str) -> Option<String> {
     // L2: from the highest level down to the lowest odd level, reverse every
     // contiguous run of characters whose level is >= that level.
     let order = l2_reorder(&levels);
-    let visual: String = order.iter().map(|&i| chars[i]).collect();
+    let visual: String = order
+        .iter()
+        .flat_map(|&i| clusters[i].iter().copied())
+        .collect();
     Some(visual)
 }
 
@@ -183,5 +217,19 @@ mod tests {
         let got: Vec<char> = v.chars().collect();
         // Visual: ב, then 12 (ascending), then א.
         assert_eq!(got, vec![BET, '1', '2', ALEF]);
+    }
+
+    #[test]
+    fn combining_marks_stay_with_their_base_character() {
+        // Hebrew ALEF + sheva must be treated as one visual cluster when the
+        // surrounding RTL run is reversed.
+        let marked = '\u{05B0}';
+        let mut s = String::new();
+        s.push(ALEF);
+        s.push(marked);
+        s.push(BET);
+
+        let v = reorder_visual(&s).expect("reordered");
+        assert_eq!(v.chars().collect::<Vec<_>>(), vec![BET, ALEF, marked]);
     }
 }

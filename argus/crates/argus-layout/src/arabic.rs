@@ -114,10 +114,13 @@ pub(crate) fn reshape(text: &str) -> Option<String> {
                 if let Some((iso, fin)) = lam_alef(next) {
                     let joins_prev = prev_letter(i).is_some_and(connects_after);
                     out.push(if joins_prev { fin } else { iso });
-                    // Skip up to and including the ALEF (and any transparent marks
-                    // between the LAM and the ALEF, which are dropped — rare).
+                    // Skip up to and including the ALEF, but preserve transparent
+                    // marks between the LAM and ALEF in their logical position.
                     let mut j = i + 1;
                     while j < chars.len() && chars[j] != next {
+                        if is_transparent(chars[j]) {
+                            out.push(chars[j]);
+                        }
                         j += 1;
                     }
                     i = j + 1;
@@ -191,5 +194,13 @@ mod tests {
         // BEH LAM ALEF → BEH initial, then the final LAM-ALEF ligature FEFC.
         let input2: String = [BEH, LAM, ALEF].iter().collect();
         assert_eq!(reshape(&input2), Some(s(&[0xFE91, 0xFEFC])));
+    }
+
+    #[test]
+    fn lam_alef_preserves_intervening_marks() {
+        // A fatha between LAM and ALEF must not disappear while forming the
+        // ligature; the bidi pass keeps it attached to the ligature glyph.
+        let input: String = [LAM, '\u{064E}', ALEF].iter().collect();
+        assert_eq!(reshape(&input), Some(s(&[0xFEFB, 0x064E])));
     }
 }

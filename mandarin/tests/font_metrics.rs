@@ -26,6 +26,10 @@ fn load_font(name: &str) -> Option<Font> {
     .ok()
 }
 
+fn load_primary_font_bytes() -> Option<Vec<u8>> {
+    fs::read(font_directory().join("segoeui.ttf")).ok()
+}
+
 fn measure(font: &Font, text: &str, size: f32) -> f32 {
     let mut width = 0.0;
     let mut previous = None;
@@ -49,16 +53,29 @@ fn measure(font: &Font, text: &str, size: f32) -> f32 {
 
 #[test]
 fn compare_font_metrics() {
-    let directory = font_directory();
-
-    let primary_bytes = fs::read(directory.join("segoeui.ttf")).unwrap();
+    let Some(primary_bytes) = load_primary_font_bytes() else {
+        eprintln!("Skipping font metrics: segoeui.ttf is unavailable");
+        return;
+    };
 
     let argus = ArgusFont::from_bytes(primary_bytes).unwrap();
 
-    let regular = load_font("segoeui.ttf").unwrap();
-    let bold = load_font("segoeuib.ttf").unwrap();
-    let italic = load_font("segoeuii.ttf").unwrap();
-    let bold_italic = load_font("segoeuiz.ttf").unwrap();
+    let Some(regular) = load_font("segoeui.ttf") else {
+        eprintln!("Skipping font metrics: segoeui.ttf could not be parsed");
+        return;
+    };
+    let Some(bold) = load_font("segoeuib.ttf") else {
+        eprintln!("Skipping font metrics: segoeuib.ttf is unavailable");
+        return;
+    };
+    let Some(italic) = load_font("segoeuii.ttf") else {
+        eprintln!("Skipping font metrics: segoeuii.ttf is unavailable");
+        return;
+    };
+    let Some(bold_italic) = load_font("segoeuiz.ttf") else {
+        eprintln!("Skipping font metrics: segoeuiz.ttf is unavailable");
+        return;
+    };
 
     let samples = [
         " ",
@@ -107,13 +124,17 @@ fn compare_font_metrics() {
 
 #[test]
 fn compare_word_spacing() {
-    let directory = font_directory();
-
-    let bytes = fs::read(directory.join("segoeui.ttf")).unwrap();
+    let Some(bytes) = load_primary_font_bytes() else {
+        eprintln!("Skipping word spacing: segoeui.ttf is unavailable");
+        return;
+    };
 
     let argus = ArgusFont::from_bytes(bytes).unwrap();
 
-    let bold = load_font("segoeuib.ttf").unwrap();
+    let Some(bold) = load_font("segoeuib.ttf") else {
+        eprintln!("Skipping word spacing: segoeuib.ttf is unavailable");
+        return;
+    };
 
     let samples = [
         "Mandarin",
@@ -153,9 +174,10 @@ fn compare_word_spacing() {
 
 #[test]
 fn compare_international_metrics() {
-    let directory = font_directory();
-
-    let bytes = fs::read(directory.join("segoeui.ttf")).unwrap();
+    let Some(bytes) = load_primary_font_bytes() else {
+        eprintln!("Skipping international metrics: segoeui.ttf is unavailable");
+        return;
+    };
 
     let argus = ArgusFont::from_bytes(bytes).unwrap();
 
@@ -209,13 +231,17 @@ fn compare_international_metrics() {
 fn benchmark_measurement() {
     use std::hint::black_box;
 
-    let directory = font_directory();
-
-    let bytes = fs::read(directory.join("segoeui.ttf")).unwrap();
+    let Some(bytes) = load_primary_font_bytes() else {
+        eprintln!("Skipping font benchmark: segoeui.ttf is unavailable");
+        return;
+    };
 
     let argus = ArgusFont::from_bytes(bytes).unwrap();
 
-    let regular = load_font("segoeui.ttf").unwrap();
+    let Some(regular) = load_font("segoeui.ttf") else {
+        eprintln!("Skipping font benchmark: segoeui.ttf could not be parsed");
+        return;
+    };
 
     let text = "Mandarin Browser experimental rendering engine";
 
