@@ -1,12 +1,9 @@
-# 🍊 Mandarin
-
 <p align="center">
   <img src="https://github.com/Buqet/source/blob/d95c956fb2f84ce55578a1a1ededa3a4a06fc0f6/photo/Mandarin-bez-fona.png?raw=true" alt="Mandarin Logo" width="200">
 </p>
 
 <p align="center">
   <strong>Self-contained Rust stack для веб-браузера и графики</strong><br>
-  <em>«Mandarin можно убрать последние 3 буквы»</em>
 </p>
 
 ---
