@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://github.com/Buqet/source/blob/d95c956fb2f84ce55578a1a1ededa3a4a06fc0f6/photo/Mandarin-bez-fona.png?raw=true" alt="Mandarin Logo" width="200">
+  <img src="https://github.com/Buqet/source/blob/08a857a1b170e511986f8062b13300c4a0c3b523/photo/%D0%91%D0%B5%D0%B7%20%D0%B8%D0%BC%D0%B5%D0%BD%D0%B8%20(1).png" alt="Mandarin Logo" width="200">
 </p>
 
 <p align="center">
