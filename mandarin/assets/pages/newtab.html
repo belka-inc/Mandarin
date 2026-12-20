@@ -16,101 +16,225 @@
             font-family: sans-serif;
         }
 
+        .topbar {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 22px;
+            padding: 18px 30px 0 30px;
+        }
+
+        .topbar a {
+            color: #8f8f9c;
+            font-size: 14px;
+            text-decoration: none;
+        }
+
         .main {
-            padding-top: 125px;
+            padding-top: 64px;
             text-align: center;
         }
 
         .logo {
-            color: #ff8800;
-            font-size: 64px;
+            color: #ffffff;
+            font-size: 60px;
             font-weight: bold;
+            letter-spacing: 2px;
             text-align: center;
-            margin-bottom: 10px;
+        }
+
+        .logo .dot {
+            color: #ff8800;
         }
 
         .subtitle {
             color: #a4a4b0;
-            font-size: 17px;
+            font-size: 16px;
             text-align: center;
-            margin-bottom: 32px;
+            margin-top: 6px;
         }
 
         .search-wrapper {
             display: flex;
             justify-content: center;
             align-items: center;
+            gap: 10px;
+            margin-top: 36px;
         }
 
         .search {
-            width: 540px;
+            width: 560px;
             box-sizing: border-box;
-            background-color: #27272f;
-            color: #a4a4b0;
-            border-radius: 24px;
-            padding: 17px;
+            background-color: #1d1d24;
+            color: #ffffff;
+            border: 1px solid #2c2c36;
+            border-radius: 28px;
+            padding: 16px 24px;
+            font-size: 17px;
+            text-align: left;
+        }
+
+        .search[__argus_focus] {
+            outline-width: 2px;
+            outline-style: solid;
+            outline-color: #ff8800;
+            outline-offset: 2px;
+        }
+
+        .go {
+            background-color: #ff8800;
+            color: #1a1000;
+            border-radius: 28px;
+            padding: 16px 26px;
             font-size: 16px;
-            text-align: center;
+            font-weight: bold;
+            border: none;
         }
 
-        .shortcuts {
+        .hint {
+            color: #6f6f7c;
+            font-size: 13px;
+            margin-top: 14px;
+        }
+
+        .tiles {
             display: flex;
+            flex-wrap: wrap;
             justify-content: center;
-            align-items: center;
-            gap: 16px;
-            margin-top: 32px;
+            gap: 14px;
+            width: 700px;
+            margin: 56px auto 0 auto;
         }
 
-        .shortcut {
+        .tile {
             display: block;
-            background-color: #202026;
-            border-radius: 12px;
-            padding: 16px;
-            width: 100px;
+            width: 150px;
+            box-sizing: border-box;
+            background-color: #1a1a20;
+            border: 1px solid #26262e;
+            border-radius: 16px;
+            padding: 18px 10px 14px 10px;
             text-align: center;
-            color: #eeeeee;
+            color: #ffffff;
             text-decoration: none;
+        }
+
+        .badge {
+            display: block;
+            width: 46px;
+            box-sizing: border-box;
+            border-radius: 23px;
+            padding-top: 12px;
+            padding-bottom: 14px;
+            font-size: 17px;
+            font-weight: bold;
+            text-align: center;
+            margin-bottom: 10px;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        .name {
             font-size: 15px;
+        }
+
+        .host {
+            color: #6f6f7c;
+            font-size: 12px;
+            margin-top: 2px;
         }
 
         .footer {
             color: #777782;
             font-size: 13px;
-            margin-top: 100px;
+            margin-top: 64px;
             text-align: center;
+        }
+
+        .sep {
+            color: #3c3c46;
         }
     </style>
 </head>
 <body>
+    <div class="topbar">
+        <a href="https://github.com/Buqet/Mandarin">Репозиторий</a>
+        <a href="mandarin://tests">Тесты движка</a>
+    </div>
+
     <div class="main">
-        <div class="logo">Mandarin</div>
+        <div class="logo">Mandarin<span class="dot">.</span></div>
 
-        <div class="subtitle">
-            Интернет начинается здесь
-        </div>
+        <div class="subtitle">Интернет начинается здесь</div>
 
-        <div class="search-wrapper">
-            <div class="search">
-                Введите поисковый запрос или адрес
+        <form action="mandarin://search" method="get">
+            <div class="search-wrapper">
+                <input class="search" id="q" name="q" type="search"
+                       placeholder="Поиск или адрес сайта"
+                       autocomplete="off" spellcheck="false">
+                <button class="go" type="submit">Найти</button>
             </div>
-        </div>
+        </form>
 
-        <div class="shortcuts">
-            <a class="shortcut" href="https://github.com">
-                GitHub
+        <div class="hint">Enter — поиск в DuckDuckGo или переход, если введён адрес</div>
+
+        <div class="tiles">
+            <a class="tile" id="tile-github" href="https://github.com">
+                <div class="badge" style="background-color:#24292f;color:#ffffff;">GH</div>
+                <div class="name">GitHub</div>
+                <div class="host">github.com</div>
             </a>
 
-            <a class="shortcut" href="https://www.rust-lang.org">
-                Rust
+            <a class="tile" id="tile-wikipedia" href="https://ru.wikipedia.org">
+                <div class="badge" style="background-color:#f0f0f5;color:#1a1a1a;">W</div>
+                <div class="name">Википедия</div>
+                <div class="host">wikipedia.org</div>
             </a>
 
-            <a class="shortcut" href="https://example.com">
-                Example
+            <a class="tile" id="tile-youtube" href="https://www.youtube.com">
+                <div class="badge" style="background-color:#ff1a1a;color:#ffffff;">YT</div>
+                <div class="name">YouTube</div>
+                <div class="host">youtube.com</div>
+            </a>
+
+            <a class="tile" id="tile-duckduckgo" href="https://duckduckgo.com">
+                <div class="badge" style="background-color:#de5833;color:#ffffff;">D</div>
+                <div class="name">DuckDuckGo</div>
+                <div class="host">duckduckgo.com</div>
+            </a>
+
+            <a class="tile" id="tile-rust" href="https://www.rust-lang.org">
+                <div class="badge" style="background-color:#e5731b;color:#ffffff;">R</div>
+                <div class="name">Rust</div>
+                <div class="host">rust-lang.org</div>
+            </a>
+
+            <a class="tile" id="tile-mdn" href="https://developer.mozilla.org/ru/">
+                <div class="badge" style="background-color:#1d1d24;color:#ffffff;border:1px solid #3a3a44;">M</div>
+                <div class="name">MDN</div>
+                <div class="host">developer.mozilla.org</div>
+            </a>
+
+            <a class="tile" id="tile-habr" href="https://habr.com">
+                <div class="badge" style="background-color:#6fa82c;color:#ffffff;">Х</div>
+                <div class="name">Хабр</div>
+                <div class="host">habr.com</div>
+            </a>
+
+            <a class="tile" id="tile-kinopoisk" href="https://www.kinopoisk.ru">
+                <div class="badge" style="background-color:#ff5500;color:#ffffff;">К</div>
+                <div class="name">Кинопоиск</div>
+                <div class="host">kinopoisk.ru</div>
             </a>
         </div>
 
         <div class="footer">
-            Mandarin Browser 0.0.1
+            F5 обновить <span class="sep">·</span>
+            F6 тесты движка <span class="sep">·</span>
+            F7 главная <span class="sep">·</span>
+            Ctrl+L адресная строка <span class="sep">·</span>
+            Alt+← назад <span class="sep">·</span>
+            Tab поля формы
         </div>
     </div>
 </body>

@@ -3,10 +3,9 @@ mod graphics;
 mod typography;
 mod ui;
 
-use engine::Engine;
+use engine::{AppEvent, Engine, Hover};
 use ui::scrollbar;
 use ui::theme::*;
-use ui::toolbar;
 
 use std::num::NonZeroU32;
 use std::sync::Arc;
@@ -16,10 +15,10 @@ use softbuffer::{Context, Surface};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
-    event::{ElementState, MouseScrollDelta, WindowEvent},
-    event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
-    keyboard::{Key, NamedKey},
-    window::{Fullscreen, Window, WindowId},
+    event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
+    event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy},
+    keyboard::{Key, ModifiersState, NamedKey},
+    window::{CursorIcon, Fullscreen, Window, WindowId},
 };
 
 #[derive(Default)]
@@ -27,7 +26,10 @@ struct Mandarin {
     window: Option<Arc<Window>>,
     surface: Option<Surface<Arc<Window>, Arc<Window>>>,
     engine: Option<Engine>,
-    cursor_y: Option<f64>,
+    proxy: Option<EventLoopProxy<AppEvent>>,
+    initial_url: Option<String>,
+    cursor: (f64, f64),
+    modifiers: ModifiersState,
 }
 
 impl Mandarin {
@@ -75,7 +77,7 @@ impl Mandarin {
             }
         }
 
-        toolbar::render(&mut buffer, w, h);
+        engine.render_toolbar(&mut buffer, w, h);
 
         scrollbar::render(&mut buffer, w, h, &engine.scroll);
 
@@ -90,6 +92,20 @@ impl Mandarin {
         }
     }
 
+    fn update_cursor_icon(&self) {
+        let (Some(window), Some(engine)) = (self.window.as_ref(), self.engine.as_ref()) else {
+            return;
+        };
+
+        let icon = match engine.cursor(self.cursor.0 as f32, self.cursor.1 as f32) {
+            Hover::Link => CursorIcon::Pointer,
+            Hover::Text => CursorIcon::Text,
+            Hover::None => CursorIcon::Default,
+        };
+
+        window.set_cursor(icon);
+    }
+
     fn scroll(&mut self, delta: f32) {
         let Some(engine) = self.engine.as_mut() else {
             return;
@@ -101,68 +117,55 @@ impl Mandarin {
     }
 
     fn keyboard(&mut self, key: Key, repeat: bool) {
+        if key == Key::Named(NamedKey::F11) && !repeat {
+            if let Some(window) = &self.window {
+                if window.fullscreen().is_some() {
+                    window.set_fullscreen(None);
+                } else {
+                    window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+                }
+            }
+
+            return;
+        }
+
+        let ctrl = self.modifiers.control_key();
+        let alt = self.modifiers.alt_key();
+
         let Some(engine) = self.engine.as_mut() else {
             return;
         };
 
-        let page_step = (engine.scroll.viewport_height * 0.9).max(1.0);
+        let changed = engine.key(&key, ctrl, alt, repeat);
 
-        let changed = match key {
-            Key::Named(NamedKey::ArrowDown) => engine.scroll_by(48.0),
+        if changed {
+            self.redraw();
+        }
+    }
 
-            Key::Named(NamedKey::ArrowUp) => engine.scroll_by(-48.0),
+    fn click(&mut self, button: MouseButton) {
+        let (x, y) = (self.cursor.0 as f32, self.cursor.1 as f32);
 
-            Key::Named(NamedKey::PageDown) => engine.scroll_by(page_step),
+        let Some(engine) = self.engine.as_mut() else {
+            return;
+        };
 
-            Key::Named(NamedKey::PageUp) => engine.scroll_by(-page_step),
-
-            Key::Named(NamedKey::Space) => engine.scroll_by(page_step),
-
-            Key::Named(NamedKey::Home) => engine.scroll_to(0.0),
-
-            Key::Named(NamedKey::End) => {
-                let bottom = engine.scroll.max_scroll();
-
-                engine.scroll_to(bottom)
-            }
-
-            Key::Named(NamedKey::F5) if !repeat => {
-                engine.reload();
-                true
-            }
-
-            Key::Named(NamedKey::F6) if !repeat => {
-                engine.open_tests();
-                true
-            }
-
-            Key::Named(NamedKey::F7) if !repeat => {
-                engine.open_new_tab();
-                true
-            }
-
-            Key::Named(NamedKey::F11) if !repeat => {
-                if let Some(window) = &self.window {
-                    if window.fullscreen().is_some() {
-                        window.set_fullscreen(None);
-                    } else {
-                        window.set_fullscreen(Some(Fullscreen::Borderless(None)));
-                    }
-                }
-
-                true
-            }
-
+        let changed = match button {
+            MouseButton::Left => engine.mouse_click(x, y),
+            MouseButton::Back => engine.back(),
+            MouseButton::Forward => engine.forward(),
             _ => false,
         };
 
         if changed {
             self.redraw();
         }
+
+        self.update_cursor_icon();
     }
 }
 
-impl ApplicationHandler for Mandarin {
+impl ApplicationHandler<AppEvent> for Mandarin {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
@@ -179,7 +182,18 @@ impl ApplicationHandler for Mandarin {
 
         let surface = Surface::new(&context, window.clone()).unwrap();
 
-        let engine = Engine::new().expect("Failed to initialize Argus");
+        let mut engine = match Engine::new(self.proxy.clone()) {
+            Ok(engine) => engine,
+            Err(error) => {
+                eprintln!("[Mandarin] {error}");
+                event_loop.exit();
+                return;
+            }
+        };
+
+        if let Some(url) = self.initial_url.take() {
+            engine.navigate(&url);
+        }
 
         if std::env::args().any(|arg| arg == "--benchmark") {
             engine::benchmark::run(&engine.page.document, &engine.font, 1280, 712);
@@ -204,6 +218,19 @@ impl ApplicationHandler for Mandarin {
         self.redraw();
     }
 
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: AppEvent) {
+        let AppEvent::Navigation { generation, result } = event;
+
+        let changed = self
+            .engine
+            .as_mut()
+            .is_some_and(|engine| engine.handle_event(generation, result));
+
+        if changed {
+            self.redraw();
+        }
+    }
+
     fn window_event(
         &mut self,
         event_loop: &ActiveEventLoop,
@@ -226,15 +253,41 @@ impl ApplicationHandler for Mandarin {
             }
 
             WindowEvent::CursorMoved { position, .. } => {
-                self.cursor_y = Some(position.y);
+                self.cursor = (position.x, position.y);
+
+                let changed = self
+                    .engine
+                    .as_mut()
+                    .is_some_and(|engine| engine.hover_moved(position.x as f32, position.y as f32));
+
+                self.update_cursor_icon();
+
+                if changed {
+                    self.redraw();
+                }
             }
 
             WindowEvent::CursorLeft { .. } => {
-                self.cursor_y = None;
+                let changed = self
+                    .engine
+                    .as_mut()
+                    .is_some_and(|engine| engine.hover_moved(-1.0, -1.0));
+
+                if changed {
+                    self.redraw();
+                }
+            }
+
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button,
+                ..
+            } => {
+                self.click(button);
             }
 
             WindowEvent::MouseWheel { delta, .. } => {
-                if self.cursor_y.is_some_and(|y| y < TOOLBAR_HEIGHT as f64) {
+                if self.cursor.1 < TOOLBAR_HEIGHT as f64 {
                     return;
                 }
 
@@ -247,15 +300,94 @@ impl ApplicationHandler for Mandarin {
                 self.scroll(distance);
             }
 
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.modifiers = modifiers.state();
+            }
+
             WindowEvent::KeyboardInput { event, .. } => {
                 if event.state == ElementState::Pressed {
                     self.keyboard(event.logical_key, event.repeat);
                 }
             }
 
+            WindowEvent::Ime(Ime::Commit(text)) => {
+                if let Some(engine) = self.engine.as_mut() {
+                    if engine.type_str(&text) {
+                        self.redraw();
+                    }
+                }
+            }
+
             _ => {}
         }
     }
+}
+
+/// The value of `--name=value` (or `None` for the flag `--name`).
+fn arg_value(args: &[String], name: &str) -> Option<String> {
+    let prefix = format!("{name}=");
+
+    args.iter().rev().find_map(|arg| {
+        if let Some(value) = arg.strip_prefix(&prefix) {
+            return Some(value.to_string());
+        }
+
+        if arg == name {
+            return Some(String::new());
+        }
+
+        None
+    })
+}
+
+/// Headless rendering: `--dump-page=out.ppm [--url=...] [--width=...] [--height=...]`
+/// writes one full frame (toolbar + page) without opening a window.
+fn dump_page(args: &[String], path: &str) {
+    let width = arg_value(args, "--width")
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(1280)
+        .max(1);
+    let height = arg_value(args, "--height")
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(800)
+        .max(1);
+
+    let mut engine = Engine::new(None).expect("Failed to initialize Argus");
+
+    if let Some(url) = arg_value(args, "--url") {
+        engine.navigate(&url);
+    }
+
+    let viewport = height.saturating_sub(TOOLBAR_HEIGHT as u32).max(1);
+
+    let page = engine.render(width, viewport, BACKGROUND).to_vec();
+
+    let mut buffer = vec![BACKGROUND; width as usize * height as usize];
+    let offset = TOOLBAR_HEIGHT * width as usize;
+
+    if let Some(destination) = buffer.get_mut(offset..) {
+        if destination.len() == page.len() {
+            destination.copy_from_slice(&page);
+        }
+    }
+
+    engine.render_toolbar(&mut buffer, width as usize, height as usize);
+
+    scrollbar::render(&mut buffer, width as usize, height as usize, &engine.scroll);
+
+    let mut out = format!("P6\n{width} {height}\n255\n").into_bytes();
+
+    for pixel in &buffer {
+        out.extend_from_slice(&[
+            ((pixel >> 16) & 255) as u8,
+            ((pixel >> 8) & 255) as u8,
+            (pixel & 255) as u8,
+        ]);
+    }
+
+    std::fs::write(path, out).expect("Failed to write page dump");
+
+    println!("[Mandarin] Dumped {} -> {path}", engine.page.url);
 }
 
 fn main() {
@@ -266,11 +398,24 @@ fn main() {
     println!("    Powered by Argus");
     println!("================================");
 
-    let event_loop = EventLoop::new().unwrap();
+    let args: Vec<String> = std::env::args().collect();
+
+    if let Some(path) = arg_value(&args, "--dump-page").filter(|path| !path.is_empty()) {
+        dump_page(&args, &path);
+        return;
+    }
+
+    let initial_url = arg_value(&args, "--url").filter(|url| !url.is_empty());
+
+    let event_loop = EventLoop::<AppEvent>::with_user_event().build().unwrap();
 
     event_loop.set_control_flow(ControlFlow::Wait);
 
-    let mut app = Mandarin::default();
+    let mut app = Mandarin {
+        proxy: Some(event_loop.create_proxy()),
+        initial_url,
+        ..Mandarin::default()
+    };
 
     event_loop.run_app(&mut app).unwrap();
 }

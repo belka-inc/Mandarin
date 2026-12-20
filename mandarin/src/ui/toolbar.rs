@@ -1,37 +1,86 @@
-use super::theme::*;
+//! Toolbar geometry: navigation buttons and the address bar. Painting lives in
+//! the engine (it needs the text engine and glyph cache).
 
-pub fn render(buffer: &mut [u32], width: usize, height: usize) {
-    for y in 0..height.min(TOOLBAR_HEIGHT) {
-        let row = y * width;
+use super::theme::TOOLBAR_HEIGHT;
 
-        buffer[row..row + width].fill(TOOLBAR);
+/// Toolbar controls that can be clicked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hit {
+    Back,
+    Forward,
+    Reload,
+    Home,
+    Address,
+}
+
+pub const BUTTON_SIZE: f32 = 32.0;
+pub const MARGIN: f32 = 10.0;
+pub const GAP: f32 = 6.0;
+
+/// Pixel rectangles `[x, y, w, h]` of the toolbar controls at a given width.
+#[derive(Debug, Clone, Copy)]
+pub struct Rects {
+    pub back: [f32; 4],
+    pub forward: [f32; 4],
+    pub reload: [f32; 4],
+    pub home: [f32; 4],
+    pub address: [f32; 4],
+}
+
+pub fn rects(width: f32) -> Rects {
+    let height = TOOLBAR_HEIGHT as f32;
+    let y = ((height - BUTTON_SIZE) / 2.0).round();
+    let step = BUTTON_SIZE + GAP;
+    let button = |index: f32| [MARGIN + index * step, y, BUTTON_SIZE, BUTTON_SIZE];
+
+    let address_x = MARGIN + 4.0 * step;
+    let address_width = (width - address_x - MARGIN).max(0.0);
+
+    Rects {
+        back: button(0.0),
+        forward: button(1.0),
+        reload: button(2.0),
+        home: button(3.0),
+        address: [address_x, y, address_width, BUTTON_SIZE],
     }
+}
 
-    if width > 260 {
-        for y in 6..height.min(40) {
-            let row = y * width;
+fn contains(rect: [f32; 4], x: f32, y: f32) -> bool {
+    x >= rect[0] && x < rect[0] + rect[2] && y >= rect[1] && y < rect[1] + rect[3]
+}
 
-            buffer[row + 8..row + 248].fill(ADDRESS_BAR);
-        }
-
-        for y in 6..height.min(9) {
-            let row = y * width;
-
-            buffer[row + 8..row + 248].fill(ACCENT);
-        }
+/// The control under `(x, y)`, if any.
+pub fn hit(rects: &Rects, x: f32, y: f32) -> Option<Hit> {
+    if contains(rects.back, x, y) {
+        Some(Hit::Back)
+    } else if contains(rects.forward, x, y) {
+        Some(Hit::Forward)
+    } else if contains(rects.reload, x, y) {
+        Some(Hit::Reload)
+    } else if contains(rects.home, x, y) {
+        Some(Hit::Home)
+    } else if contains(rects.address, x, y) {
+        Some(Hit::Address)
+    } else {
+        None
     }
+}
 
-    if width > 240 {
-        for y in 48..height.min(80) {
-            let row = y * width;
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-            buffer[row + 110..row + width - 50].fill(ADDRESS_BAR);
-        }
-    }
-
-    if height >= TOOLBAR_HEIGHT {
-        let row = (TOOLBAR_HEIGHT - 1) * width;
-
-        buffer[row..row + width].fill(BORDER);
+    #[test]
+    fn controls_do_not_overlap_and_cover_the_buttons() {
+        let rects = rects(1280.0);
+        assert_eq!(rects.back, [10.0, 10.0, 32.0, 32.0]);
+        assert_eq!(rects.forward[0], 48.0);
+        assert_eq!(hit(&rects, 20.0, 20.0), Some(Hit::Back));
+        assert_eq!(hit(&rects, 60.0, 20.0), Some(Hit::Forward));
+        assert_eq!(hit(&rects, 100.0, 20.0), Some(Hit::Reload));
+        assert_eq!(hit(&rects, 140.0, 20.0), Some(Hit::Home));
+        assert_eq!(hit(&rects, 600.0, 20.0), Some(Hit::Address));
+        assert_eq!(hit(&rects, 600.0, 48.0), None);
+        assert!(rects.address[2] > 1000.0);
     }
 }

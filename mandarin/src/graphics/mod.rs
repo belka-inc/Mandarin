@@ -47,6 +47,13 @@ impl Renderer {
         canvas.into_pixels()
     }
 
+    /// Whether the primary face has a real glyph for `c` (not `.notdef`).
+    pub fn has_glyph(&self, c: char) -> bool {
+        let resolved = self.fonts.resolve(c, 0, false, false);
+
+        resolved.font.lookup_glyph_index(c) != 0
+    }
+
     pub fn cached_glyphs(&self) -> usize {
         self.cache.len()
     }

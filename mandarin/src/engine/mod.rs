@@ -1,6 +1,9 @@
 pub mod benchmark;
+pub mod browser;
 pub mod fonts;
+pub mod input;
 pub mod layout_cache;
+pub mod navigation;
 pub mod page;
 pub mod renderer;
 pub mod scroll;
@@ -12,7 +15,13 @@ use std::time::Instant;
 use argus_gfx::{DisplayList, Font, render_display_list};
 
 use crate::graphics::Renderer;
+use crate::ui::toolbar::Hit;
 
+use winit::event_loop::EventLoopProxy;
+
+pub use self::browser::Hover;
+
+use self::browser::PendingNav;
 use self::layout_cache::LayoutCache;
 use self::page::Page;
 use self::scroll::ScrollState;
@@ -21,6 +30,67 @@ pub const NEW_TAB: &str = include_str!("../../assets/pages/newtab.html");
 
 pub const TESTS: &str = include_str!("../../assets/pages/tests.html");
 
+/// Events posted to the event loop by the engine.
+#[derive(Debug)]
+pub enum AppEvent {
+    /// A background page fetch finished; results with a stale generation are
+    /// dropped.
+    Navigation {
+        generation: u64,
+        result: Result<navigation::PageData, navigation::NavError>,
+    },
+}
+
+/// The transient message shown at the right of the address bar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Status {
+    Loading,
+    Info(String),
+    Error(String),
+}
+
+/// Keyboard focus inside a page text field.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Focus {
+    pub field: input::Field,
+    /// Caret position in characters.
+    pub caret: usize,
+}
+
+/// Address-bar editing state and its paint cache.
+pub struct ToolbarState {
+    pub editing: bool,
+    pub text: String,
+    pub caret: usize,
+    /// The whole text is selected (typing replaces it).
+    pub selected: bool,
+    pub hover: Option<Hit>,
+    pub width: f32,
+    pub dirty: bool,
+    cache: Option<(u32, u32, Vec<u32>)>,
+}
+
+impl Default for ToolbarState {
+    fn default() -> Self {
+        Self {
+            editing: false,
+            text: String::new(),
+            caret: 0,
+            selected: false,
+            hover: None,
+            width: 0.0,
+            dirty: true,
+            cache: None,
+        }
+    }
+}
+
+impl ToolbarState {
+    pub fn mark_dirty(&mut self) {
+        self.dirty = true;
+    }
+}
+
 pub struct Engine {
     pub font: Font,
     pub page: Page,
@@ -28,6 +98,19 @@ pub struct Engine {
     pub text_engine: Arc<TextEngine>,
     pub scroll: ScrollState,
     pub layout_cache: LayoutCache,
+    /// Event-loop proxy used by background fetches (`None` in headless mode,
+    /// where pages are fetched synchronously).
+    pub proxy: Option<EventLoopProxy<AppEvent>>,
+    /// Visited URLs and the index of the current one.
+    pub history: Vec<String>,
+    pub history_index: usize,
+    pub pending: Option<PendingNav>,
+    generation: u64,
+    pub status: Option<Status>,
+    pub focus: Option<Focus>,
+    pub toolbar: ToolbarState,
+    /// Canvas color declared by the page (`html`/`body` background).
+    pub page_background: Option<u32>,
     pixels: Vec<u32>,
     width: u32,
     height: u32,
@@ -40,7 +123,7 @@ pub struct Engine {
 }
 
 impl Engine {
-    pub fn new() -> Result<Self, String> {
+    pub fn new(proxy: Option<EventLoopProxy<AppEvent>>) -> Result<Self, String> {
         let (mut font, font_manager) = fonts::load_font()?;
 
         let font_manager = Arc::new(font_manager);
@@ -67,7 +150,7 @@ impl Engine {
         let tests = std::env::args().any(|arg| arg == "--tests");
 
         let page = if tests {
-            Page::from_html("mandarin://tests", TESTS)
+            Page::from_html(navigation::TESTS_URL, TESTS)
         } else {
             Page::new_tab()
         };
@@ -84,13 +167,25 @@ impl Engine {
         println!("[Graphics] Glyph Cache enabled");
         println!("[Graphics] Background Font Loading enabled");
 
+        let mut toolbar = ToolbarState::default();
+        toolbar.text = page.url.clone();
+
         Ok(Self {
             font,
+            history: vec![page.url.clone()],
             page,
             graphics,
             text_engine,
             scroll: ScrollState::default(),
             layout_cache: LayoutCache::default(),
+            proxy,
+            history_index: 0,
+            pending: None,
+            generation: 0,
+            status: None,
+            focus: None,
+            toolbar,
+            page_background: None,
             pixels: Vec::new(),
             width: 0,
             height: 0,
@@ -101,30 +196,6 @@ impl Engine {
             render_time_sum: 0.0,
             render_time_max: 0.0,
         })
-    }
-
-    pub fn load_html(&mut self, url: impl Into<String>, html: &str) {
-        self.page = Page::from_html(url, html);
-
-        self.scroll.reset();
-        self.invalidate();
-
-        println!("[Argus] Loaded {}", self.page.url);
-    }
-
-    pub fn open_tests(&mut self) {
-        self.load_html("mandarin://tests", TESTS);
-    }
-
-    pub fn open_new_tab(&mut self) {
-        self.load_html("mandarin://newtab", NEW_TAB);
-    }
-
-    pub fn reload(&mut self) {
-        match self.page.url.as_str() {
-            "mandarin://tests" => self.open_tests(),
-            _ => self.open_new_tab(),
-        }
     }
 
     pub fn scroll_by(&mut self, delta: f32) -> bool {
@@ -157,6 +228,19 @@ impl Engine {
         if width == 0 || height == 0 {
             return &[];
         }
+
+        self.toolbar.width = width as f32;
+
+        // Pages default to the usual white canvas; internal pages keep the
+        // browser's dark background unless they declare their own.
+        let background = self.page_background.unwrap_or_else(|| {
+            if self.page.url.starts_with("mandarin://") {
+                background
+            } else {
+                0x00FFFFFF
+            }
+        });
+
         if self.graphics.take_font_changes() {
             self.text_engine.invalidate();
             self.layout_cache.invalidate();
@@ -290,6 +374,8 @@ impl Engine {
                 println!("======================================");
             }
         }
+
+        self.draw_caret();
 
         &self.pixels
     }
