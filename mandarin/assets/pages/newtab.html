@@ -4,238 +4,56 @@
     <meta charset="UTF-8">
     <title>Новая вкладка</title>
     <style>
-        html {
-            background-color: #141418;
-        }
-
-        body {
-            margin: 0;
-            padding: 0;
-            background-color: #141418;
-            color: #ffffff;
-            font-family: sans-serif;
-        }
-
-        .topbar {
-            display: flex;
-            justify-content: flex-end;
-            align-items: center;
-            gap: 22px;
-            padding: 18px 30px 0 30px;
-        }
-
-        .topbar a {
-            color: #8f8f9c;
-            font-size: 14px;
-            text-decoration: none;
-        }
-
-        .main {
-            padding-top: 64px;
-            text-align: center;
-        }
-
-        .logo {
-            color: #ffffff;
-            font-size: 60px;
-            font-weight: bold;
-            letter-spacing: 2px;
-            text-align: center;
-        }
-
-        .logo .dot {
-            color: #ff8800;
-        }
-
-        .subtitle {
-            color: #a4a4b0;
-            font-size: 16px;
-            text-align: center;
-            margin-top: 6px;
-        }
-
-        .search-wrapper {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            gap: 10px;
-            margin-top: 36px;
-        }
-
-        .search {
-            width: 560px;
-            box-sizing: border-box;
-            background-color: #1d1d24;
-            color: #ffffff;
-            border: 1px solid #2c2c36;
-            border-radius: 28px;
-            padding: 16px 24px;
-            font-size: 17px;
-            text-align: left;
-        }
-
-        .search[__argus_focus] {
-            outline-width: 2px;
-            outline-style: solid;
-            outline-color: #ff8800;
-            outline-offset: 2px;
-        }
-
-        .go {
-            background-color: #ff8800;
-            color: #1a1000;
-            border-radius: 28px;
-            padding: 16px 26px;
-            font-size: 16px;
-            font-weight: bold;
-            border: none;
-        }
-
-        .hint {
-            color: #6f6f7c;
-            font-size: 13px;
-            margin-top: 14px;
-        }
-
-        .tiles {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 14px;
-            width: 700px;
-            margin: 56px auto 0 auto;
-        }
-
-        .tile {
-            display: block;
-            width: 150px;
-            box-sizing: border-box;
-            background-color: #1a1a20;
-            border: 1px solid #26262e;
-            border-radius: 16px;
-            padding: 18px 10px 14px 10px;
-            text-align: center;
-            color: #ffffff;
-            text-decoration: none;
-        }
-
-        .badge {
-            display: block;
-            width: 46px;
-            box-sizing: border-box;
-            border-radius: 23px;
-            padding-top: 12px;
-            padding-bottom: 14px;
-            font-size: 17px;
-            font-weight: bold;
-            text-align: center;
-            margin-bottom: 10px;
-            margin-left: auto;
-            margin-right: auto;
-        }
-
-        .name {
-            font-size: 15px;
-        }
-
-        .host {
-            color: #6f6f7c;
-            font-size: 12px;
-            margin-top: 2px;
-        }
-
-        .footer {
-            color: #777782;
-            font-size: 13px;
-            margin-top: 64px;
-            text-align: center;
-        }
-
-        .sep {
-            color: #3c3c46;
-        }
+        html, body { background-color: #0d0805; }
+        body { margin: 0; padding: 0; color: #fff3e8; font-family: sans-serif; }
+        .main { padding-top: 56px; text-align: center; }
+        .fruit { width: 108px; height: 92px; margin: 0 auto; border-radius: 46px; background-color: #ff8a14; border: 4px solid #ffb347; box-sizing: border-box; }
+        .logo { font-size: 52px; font-weight: bold; text-align: center; margin-top: 10px; }
+        .search-wrapper { display: flex; justify-content: center; align-items: center; margin-top: 30px; }
+        .search { width: 520px; box-sizing: border-box; background-color: #1e140d; color: #fff3e8; border: 1px solid #6b3a16; border-radius: 28px; padding: 16px 24px; font-size: 16px; text-align: left; }
+        .search[__argus_focus] { outline-width: 2px; outline-style: solid; outline-color: #ff8a14; outline-offset: 2px; }
+        .go { margin-left: 10px; background-color: #ff8a14; color: #1a0d00; border: none; border-radius: 28px; padding: 16px 22px; font-size: 16px; font-weight: bold; }
+        .tiles { display: flex; justify-content: center; gap: 16px; margin-top: 38px; }
+        .tile { display: block; width: 100px; box-sizing: border-box; background-color: #1b120c; border: 1px solid #3d2616; border-radius: 16px; padding: 16px 6px 14px 6px; text-align: center; color: #fff3e8; text-decoration: none; }
+        .badge { display: block; width: 44px; box-sizing: border-box; border-radius: 14px; padding-top: 12px; padding-bottom: 13px; margin: 0 auto 10px auto; font-size: 17px; font-weight: bold; text-align: center; color: #ffffff; }
+        .name { font-size: 13px; }
+        .footer { color: #a88a72; font-size: 13px; margin-top: 72px; text-align: center; }
     </style>
 </head>
 <body>
-    <div class="topbar">
-        <a href="https://github.com/Buqet/Mandarin">Репозиторий</a>
-        <a href="mandarin://tests">Тесты движка</a>
-    </div>
-
     <div class="main">
-        <div class="logo">Mandarin<span class="dot">.</span></div>
-
-        <div class="subtitle">Интернет начинается здесь</div>
+        <div class="fruit"></div>
+        <div class="logo">Mandarin</div>
 
         <form action="mandarin://search" method="get">
             <div class="search-wrapper">
                 <input class="search" id="q" name="q" type="search"
-                       placeholder="Поиск или адрес сайта"
+                       placeholder="Найти в интернете…"
                        autocomplete="off" spellcheck="false">
                 <button class="go" type="submit">Найти</button>
             </div>
         </form>
 
-        <div class="hint">Enter — поиск в DuckDuckGo или переход, если введён адрес</div>
-
         <div class="tiles">
-            <a class="tile" id="tile-github" href="https://github.com">
-                <div class="badge" style="background-color:#24292f;color:#ffffff;">GH</div>
-                <div class="name">GitHub</div>
-                <div class="host">github.com</div>
-            </a>
-
-            <a class="tile" id="tile-wikipedia" href="https://ru.wikipedia.org">
-                <div class="badge" style="background-color:#f0f0f5;color:#1a1a1a;">W</div>
-                <div class="name">Википедия</div>
-                <div class="host">wikipedia.org</div>
-            </a>
-
             <a class="tile" id="tile-youtube" href="https://www.youtube.com">
-                <div class="badge" style="background-color:#ff1a1a;color:#ffffff;">YT</div>
+                <div class="badge" style="background-color:#ff1a1a;">▶</div>
                 <div class="name">YouTube</div>
-                <div class="host">youtube.com</div>
             </a>
-
-            <a class="tile" id="tile-duckduckgo" href="https://duckduckgo.com">
-                <div class="badge" style="background-color:#de5833;color:#ffffff;">D</div>
-                <div class="name">DuckDuckGo</div>
-                <div class="host">duckduckgo.com</div>
+            <a class="tile" id="tile-yandex" href="https://ya.ru">
+                <div class="badge" style="background-color:#fc3f1d;">Я</div>
+                <div class="name">Яндекс</div>
             </a>
-
-            <a class="tile" id="tile-rust" href="https://www.rust-lang.org">
-                <div class="badge" style="background-color:#e5731b;color:#ffffff;">R</div>
-                <div class="name">Rust</div>
-                <div class="host">rust-lang.org</div>
+            <a class="tile" id="tile-vk" href="https://vk.com">
+                <div class="badge" style="background-color:#0077ff;">VK</div>
+                <div class="name">VK</div>
             </a>
-
-            <a class="tile" id="tile-mdn" href="https://developer.mozilla.org/ru/">
-                <div class="badge" style="background-color:#1d1d24;color:#ffffff;border:1px solid #3a3a44;">M</div>
-                <div class="name">MDN</div>
-                <div class="host">developer.mozilla.org</div>
-            </a>
-
-            <a class="tile" id="tile-habr" href="https://habr.com">
-                <div class="badge" style="background-color:#6fa82c;color:#ffffff;">Х</div>
-                <div class="name">Хабр</div>
-                <div class="host">habr.com</div>
-            </a>
-
-            <a class="tile" id="tile-kinopoisk" href="https://www.kinopoisk.ru">
-                <div class="badge" style="background-color:#ff5500;color:#ffffff;">К</div>
-                <div class="name">Кинопоиск</div>
-                <div class="host">kinopoisk.ru</div>
+            <a class="tile" id="tile-telegram" href="https://web.telegram.org">
+                <div class="badge" style="background-color:#229ed9;">T</div>
+                <div class="name">Telegram</div>
             </a>
         </div>
 
-        <div class="footer">
-            F5 обновить <span class="sep">·</span>
-            F6 тесты движка <span class="sep">·</span>
-            F7 главная <span class="sep">·</span>
-            Ctrl+L адресная строка <span class="sep">·</span>
-            Alt+← назад <span class="sep">·</span>
-            Tab поля формы
-        </div>
+        <div class="footer">Браузер, который согревает</div>
     </div>
 </body>
 </html>
