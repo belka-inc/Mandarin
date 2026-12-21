@@ -46,6 +46,11 @@ fontdue = "0.9"
 # ==========================
 
 rsurl = "0.0.9"
+# Корневые сертификаты Mozilla: в Windows нет Unix-файла с ними
+webpki-root-certs = "1"
+
+# Буфер обмена
+arboard = { version = "3", default-features = false }
 
 [profile.release]
 opt-level = 3

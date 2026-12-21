@@ -131,6 +131,12 @@ fn build_request(url: &str, post: Option<&str>) -> Result<rsurl::Request, NavErr
         None => rsurl::Request::get(url).map_err(invalid)?,
     };
 
+    // rsurl ищет сертификаты только по Unix-путям, поэтому в Windows даём свои.
+    let request = match windows_ca_bundle() {
+        Some(path) => request.ca_bundle(path),
+        None => request,
+    };
+
     Ok(request
         .header("user-agent", USER_AGENT)
         .header(
@@ -140,6 +146,45 @@ fn build_request(url: &str, post: Option<&str>) -> Result<rsurl::Request, NavErr
         .header("accept-language", "ru,en;q=0.8")
         .follow_redirects(true)
         .max_time(FETCH_TIMEOUT))
+}
+
+/// PEM file with the Mozilla roots, written once per run (Windows only).
+fn windows_ca_bundle() -> Option<&'static str> {
+    static PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+
+    PATH.get_or_init(|| {
+        if !cfg!(windows) {
+            return None;
+        }
+
+        const ABC: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut pem = String::new();
+
+        for cert in webpki_root_certs::TLS_SERVER_ROOT_CERTS {
+            pem.push_str("-----BEGIN CERTIFICATE-----\n");
+            // 48 input bytes make one 64-character PEM line.
+            for line in cert.as_ref().chunks(48) {
+                for part in line.chunks(3) {
+                    let byte = |i: usize| u32::from(part.get(i).copied().unwrap_or(0));
+                    let n = byte(0) << 16 | byte(1) << 8 | byte(2);
+                    for i in 0..4 {
+                        pem.push(if i <= part.len() {
+                            ABC[(n >> (18 - 6 * i) & 63) as usize] as char
+                        } else {
+                            '='
+                        });
+                    }
+                }
+                pem.push('\n');
+            }
+            pem.push_str("-----END CERTIFICATE-----\n");
+        }
+
+        let path = std::env::temp_dir().join(format!("mandarin-roots-{}.pem", std::process::id()));
+        std::fs::write(&path, pem).ok()?;
+        path.to_str().map(String::from)
+    })
+    .as_deref()
 }
 
 fn header(response: &rsurl::Response, name: &str) -> String {

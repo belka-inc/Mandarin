@@ -461,7 +461,23 @@ impl ApplicationHandler<AppEvent> for Mandarin {
                     }
                 }
 
-                self.keyboard(event.logical_key, event.repeat);
+                // Ctrl-сочетания берём по физической клавише, чтобы они
+                // работали и в русской раскладке (Ctrl+V там даёт «м»).
+                let latin = match event.physical_key {
+                    PhysicalKey::Code(code) if self.modifiers.control_key() => match code {
+                        KeyCode::KeyA => Some("a"),
+                        KeyCode::KeyL => Some("l"),
+                        KeyCode::KeyR => Some("r"),
+                        KeyCode::KeyT => Some("t"),
+                        KeyCode::KeyV => Some("v"),
+                        KeyCode::KeyW => Some("w"),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let key = latin.map_or(event.logical_key, |c| Key::Character(c.into()));
+
+                self.keyboard(key, event.repeat);
             }
 
             WindowEvent::Ime(Ime::Commit(text)) => {

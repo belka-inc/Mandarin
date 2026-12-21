@@ -180,6 +180,14 @@ impl Engine {
         match url {
             navigation::NEW_TAB_URL => self.load_page(url, NEW_TAB, record),
             navigation::TESTS_URL => self.load_page(url, TESTS, record),
+            "mandarin://history" => {
+                let html = self.history_page();
+                self.load_page(url, &html, record)
+            }
+            "mandarin://settings" => {
+                self.toggle_settings();
+                true
+            }
             _ => {
                 if url.starts_with("mandarin://") {
                     return self.show_error(url, "Внутренняя страница не найдена.", record);
@@ -207,6 +215,35 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// The current tab's visited addresses, newest first.
+    fn history_page(&self) -> String {
+        let escape = |s: &str| {
+            s.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+                .replace('"', "&quot;")
+        };
+        let rows: String = self
+            .history
+            .iter()
+            .rev()
+            .filter(|u| !u.starts_with("mandarin://"))
+            .map(|u| format!("<p><a href=\"{0}\">{0}</a></p>", escape(u)))
+            .collect();
+        let body = if rows.is_empty() {
+            String::from("<p>Здесь появятся сайты, открытые в этой вкладке.</p>")
+        } else {
+            rows
+        };
+
+        format!(
+            "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>История</title>\
+             <style>html,body{{background-color:#0d0603;color:#fff3e8;font-family:sans-serif}}\
+             body{{padding:32px}}a{{color:#ffb347}}</style></head>\
+             <body><p><a href=\"mandarin://newtab\">На главную</a></p><h1>История</h1>{body}</body></html>"
+        )
     }
 
     /// Parse `html` as the new page. History is updated when `record` is set.
@@ -883,6 +920,19 @@ impl Engine {
             if let Key::Character(chars) = key {
                 return match chars.to_ascii_lowercase().as_str() {
                     "l" => self.focus_toolbar(),
+                    "v" => {
+                        let pasted = arboard::Clipboard::new()
+                            .and_then(|mut clipboard| clipboard.get_text());
+
+                        match pasted {
+                            Ok(text) => {
+                                let line: String =
+                                    text.chars().filter(|c| !c.is_control()).collect();
+                                !line.is_empty() && self.type_str(&line)
+                            }
+                            Err(_) => false,
+                        }
+                    }
                     "r" if !repeat => self.reload(),
                     "t" if !repeat => self.new_tab(),
                     "w" if !repeat => self.close_active_tab(),
