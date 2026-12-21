@@ -911,10 +911,19 @@ dependencies = [
  "argus-style",
  "argus-util",
  "fontdue",
+ "mandarin-chrome",
  "rsurl",
  "softbuffer",
  "tiny-skia",
  "winit",
+]
+
+[[package]]
+name = "mandarin-chrome"
+version = "0.0.1"
+dependencies = [
+ "argus-geometry",
+ "argus-gfx",
 ]
 
 [[package]]

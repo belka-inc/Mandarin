@@ -1,0 +1,9 @@
+[package]
+name = "mandarin-chrome"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+argus-geometry = { path = "../../../argus/crates/argus-geometry" }
+argus-gfx = { path = "../../../argus/crates/argus-gfx" }

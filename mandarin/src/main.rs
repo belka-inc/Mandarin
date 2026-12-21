@@ -9,6 +9,7 @@ use ui::theme::*;
 
 use std::num::NonZeroU32;
 use std::sync::Arc;
+use winit::keyboard::{KeyCode, PhysicalKey};
 
 use softbuffer::{Context, Surface};
 
@@ -59,6 +60,7 @@ impl Mandarin {
         let w = size.width as usize;
         let h = size.height as usize;
 
+        engine.resize_ui(size.width, size.height);
         let viewport_height = h.saturating_sub(TOOLBAR_HEIGHT);
 
         let pixels = engine.render(size.width, viewport_height as u32, BACKGROUND);
@@ -81,6 +83,8 @@ impl Mandarin {
 
         scrollbar::render(&mut buffer, w, h, &engine.scroll);
 
+        ui::settings_panel::apply_toolbar_palette(engine, &mut buffer, w, h);
+        ui::settings_panel::render(engine, &mut buffer, w, h);
         window.pre_present_notify();
 
         buffer.present().unwrap();
@@ -96,6 +100,23 @@ impl Mandarin {
         let (Some(window), Some(engine)) = (self.window.as_ref(), self.engine.as_ref()) else {
             return;
         };
+
+        if engine.settings_open() {
+            let pointer = ui::settings_panel::pointer(
+                engine,
+                self.cursor.0 as f32,
+                self.cursor.1 as f32,
+                window.inner_size().width as usize,
+            );
+
+            window.set_cursor(if pointer {
+                CursorIcon::Pointer
+            } else {
+                CursorIcon::Default
+            });
+
+            return;
+        }
 
         let icon = match engine.cursor(self.cursor.0 as f32, self.cursor.1 as f32) {
             Hover::Link => CursorIcon::Pointer,
@@ -136,7 +157,7 @@ impl Mandarin {
             return;
         };
 
-        let changed = engine.key(&key, ctrl, alt, repeat);
+        let changed = engine.key(&key, ctrl, alt, self.modifiers.shift_key(), repeat);
 
         if changed {
             self.redraw();
@@ -150,8 +171,25 @@ impl Mandarin {
             return;
         };
 
+        if engine.settings_open() {
+            let width = self
+                .window
+                .as_ref()
+                .map(|window| window.inner_size().width as usize)
+                .unwrap_or(1280);
+
+            if button == MouseButton::Left {
+                ui::settings_panel::click(engine, x, y, width);
+                self.redraw();
+            }
+
+            self.update_cursor_icon();
+            return;
+        }
+
         let changed = match button {
             MouseButton::Left => engine.mouse_click(x, y),
+            MouseButton::Middle => engine.middle_click(x, y),
             MouseButton::Back => engine.back(),
             MouseButton::Forward => engine.forward(),
             _ => false,
@@ -190,6 +228,15 @@ impl ApplicationHandler<AppEvent> for Mandarin {
                 return;
             }
         };
+
+        ui::settings_panel::load(&mut engine);
+
+        let initial_size = window.inner_size();
+        engine.resize_ui(initial_size.width, initial_size.height);
+
+        if std::env::args().any(|arg| arg == "--settings") {
+            engine.toggle_settings();
+        }
 
         if let Some(url) = self.initial_url.take() {
             engine.navigate(&url);
@@ -255,6 +302,11 @@ impl ApplicationHandler<AppEvent> for Mandarin {
             WindowEvent::CursorMoved { position, .. } => {
                 self.cursor = (position.x, position.y);
 
+                if self.engine.as_ref().is_some_and(Engine::settings_open) {
+                    self.update_cursor_icon();
+                    return;
+                }
+
                 let changed = self
                     .engine
                     .as_mut()
@@ -287,6 +339,27 @@ impl ApplicationHandler<AppEvent> for Mandarin {
             }
 
             WindowEvent::MouseWheel { delta, .. } => {
+                if let Some(engine) = self.engine.as_mut() {
+                    if engine.settings_open() {
+                        let distance = match delta {
+                            MouseScrollDelta::LineDelta(_, y) => -y * 48.0,
+                            MouseScrollDelta::PixelDelta(position) => -position.y as f32,
+                        };
+
+                        let height = self
+                            .window
+                            .as_ref()
+                            .map(|window| window.inner_size().height as usize)
+                            .unwrap_or(800);
+
+                        if ui::settings_panel::scroll(engine, distance, height) {
+                            self.redraw();
+                        }
+
+                        return;
+                    }
+                }
+
                 if self.cursor.1 < TOOLBAR_HEIGHT as f64 {
                     return;
                 }
@@ -305,12 +378,96 @@ impl ApplicationHandler<AppEvent> for Mandarin {
             }
 
             WindowEvent::KeyboardInput { event, .. } => {
-                if event.state == ElementState::Pressed {
-                    self.keyboard(event.logical_key, event.repeat);
+                if event.state != ElementState::Pressed {
+                    return;
                 }
+
+                let settings_shortcut = self.modifiers.control_key()
+                    && !self.modifiers.alt_key()
+                    && !self.modifiers.shift_key()
+                    && event.physical_key == PhysicalKey::Code(KeyCode::Comma);
+
+                if settings_shortcut {
+                    if !event.repeat {
+                        if let Some(engine) = self.engine.as_mut() {
+                            engine.toggle_settings();
+
+                            println!(
+                                "[Settings] {}",
+                                if engine.settings_open() {
+                                    "Opened"
+                                } else {
+                                    "Closed"
+                                }
+                            );
+                        }
+
+                        self.redraw();
+                        self.update_cursor_icon();
+                    }
+
+                    return;
+                }
+
+                if event.logical_key == Key::Named(NamedKey::F11) {
+                    self.keyboard(event.logical_key, event.repeat);
+                    return;
+                }
+
+                if let Some(engine) = self.engine.as_mut() {
+                    if engine.settings_open() {
+                        let height = self
+                            .window
+                            .as_ref()
+                            .map(|window| window.inner_size().height as usize)
+                            .unwrap_or(800);
+
+                        match event.logical_key {
+                            Key::Named(NamedKey::Escape) => {
+                                engine.close_settings();
+                            }
+
+                            Key::Named(NamedKey::ArrowDown) => {
+                                ui::settings_panel::scroll(engine, 42.0, height);
+                            }
+
+                            Key::Named(NamedKey::ArrowUp) => {
+                                ui::settings_panel::scroll(engine, -42.0, height);
+                            }
+
+                            Key::Named(NamedKey::PageDown) => {
+                                ui::settings_panel::scroll(engine, 240.0, height);
+                            }
+
+                            Key::Named(NamedKey::PageUp) => {
+                                ui::settings_panel::scroll(engine, -240.0, height);
+                            }
+
+                            Key::Named(NamedKey::Home) => {
+                                engine.chrome.panel_scroll = 0.0;
+                            }
+
+                            Key::Named(NamedKey::End) => {
+                                engine.chrome.panel_scroll = ui::settings_panel::max_scroll(height);
+                            }
+
+                            _ => {}
+                        }
+
+                        self.redraw();
+                        self.update_cursor_icon();
+
+                        return;
+                    }
+                }
+
+                self.keyboard(event.logical_key, event.repeat);
             }
 
             WindowEvent::Ime(Ime::Commit(text)) => {
+                if self.engine.as_ref().is_some_and(Engine::settings_open) {
+                    return;
+                }
                 if let Some(engine) = self.engine.as_mut() {
                     if engine.type_str(&text) {
                         self.redraw();
@@ -354,6 +511,13 @@ fn dump_page(args: &[String], path: &str) {
 
     let mut engine = Engine::new(None).expect("Failed to initialize Argus");
 
+    ui::settings_panel::load(&mut engine);
+    engine.resize_ui(width, height);
+
+    if args.iter().any(|arg| arg == "--settings") {
+        engine.toggle_settings();
+    }
+
     if let Some(url) = arg_value(args, "--url") {
         engine.navigate(&url);
     }
@@ -374,6 +538,15 @@ fn dump_page(args: &[String], path: &str) {
     engine.render_toolbar(&mut buffer, width as usize, height as usize);
 
     scrollbar::render(&mut buffer, width as usize, height as usize, &engine.scroll);
+
+    ui::settings_panel::apply_toolbar_palette(
+        &engine,
+        &mut buffer,
+        width as usize,
+        height as usize,
+    );
+
+    ui::settings_panel::render(&mut engine, &mut buffer, width as usize, height as usize);
 
     let mut out = format!("P6\n{width} {height}\n255\n").into_bytes();
 

@@ -5,8 +5,8 @@
 //! delivers results back as event-loop user events. Everything here is free of
 //! UI state, so the URL and decoding rules are unit-tested directly.
 
-use std::time::Duration;
 use std::sync::Mutex;
+use std::time::Duration;
 
 /// Internal pages.
 pub const NEW_TAB_URL: &str = "mandarin://newtab";
@@ -18,8 +18,9 @@ pub const HOME_URL: &str = NEW_TAB_URL;
 
 /// JavaScript-free results page (renders in engines without scripting).
 pub const SEARCH_ENGINE: &str = "https://lite.duckduckgo.com/lite/";
+pub const FALLBACK_SEARCH_ENGINE: &str = "https://ru.wikipedia.org/w/api.php";
 
-const USER_AGENT: &str = "Mozilla/5.0 (compatible; MandarinBrowser/0.0.1)";
+const USER_AGENT: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// One process-wide cookie jar, so sessions (and form posts protected by a
@@ -57,6 +58,12 @@ impl NavError {
 /// `file://` URLs are read from disk.
 pub fn fetch(url: &str, post: Option<&str>) -> Result<PageData, NavError> {
     if let Some(path) = url.strip_prefix("file://") {
+        let path =
+            if cfg!(windows) && path.starts_with('/') && path.as_bytes().get(2) == Some(&b':') {
+                &path[1..]
+            } else {
+                path
+            };
         let bytes = std::fs::read(path).map_err(|error| {
             NavError::Transport(format!("Не удалось открыть файл {path}: {error}"))
         })?;
@@ -85,6 +92,12 @@ pub fn fetch(url: &str, post: Option<&str>) -> Result<PageData, NavError> {
     }
 
     let content_type = header(&response, "content-type");
+    let html = html_from_body(&response.body, &content_type);
+    if is_bot_challenge(&html) {
+        return Err(NavError::Transport(String::from(
+            "Поисковик/сайт запросил JS-проверку (CAPTCHA / anomaly.js).",
+        )));
+    }
     let final_url = if response.final_url.is_empty() {
         url.to_string()
     } else {
@@ -94,12 +107,21 @@ pub fn fetch(url: &str, post: Option<&str>) -> Result<PageData, NavError> {
     Ok(PageData {
         url: final_url,
         status: response.status,
-        html: html_from_body(&response.body, &content_type),
+        html,
     })
 }
 
+pub fn is_bot_challenge(html: &str) -> bool {
+    let lower = html.to_ascii_lowercase();
+    lower.contains("anomaly.js")
+        || lower.contains("id=\"challenge-form\"")
+        || lower.contains("cc=botnet")
+        || lower.contains("cf-browser-verification")
+}
+
 fn build_request(url: &str, post: Option<&str>) -> Result<rsurl::Request, NavError> {
-    let invalid = |error: rsurl::Error| NavError::Transport(format!("Неверный адрес {url}: {error}"));
+    let invalid =
+        |error: rsurl::Error| NavError::Transport(format!("Неверный адрес {url}: {error}"));
 
     let request = match post {
         Some(body) => rsurl::Request::new("POST", url)
@@ -132,7 +154,6 @@ fn header(response: &rsurl::Response, name: &str) -> String {
 /// HTML documents pass through; other text-ish bodies (plain text, JSON, ...)
 /// are shown inside a `<pre>` page so the user sees what the server sent.
 fn html_from_body(bytes: &[u8], content_type: &str) -> String {
-    let text = decode_body(bytes, content_type);
     let kind = content_type
         .split(';')
         .next()
@@ -140,22 +161,94 @@ fn html_from_body(bytes: &[u8], content_type: &str) -> String {
         .trim()
         .to_ascii_lowercase();
 
-    let is_html = kind.is_empty()
-        || kind.contains("html")
-        || kind.contains("xml")
-        || kind.starts_with("image/");
+    if kind.starts_with("image/") {
+        let mime = html_escape(&kind);
+
+        return format!(
+            "<!DOCTYPE html>\
+            <html lang=\"ru\">\
+            <head>\
+            <meta charset=\"utf-8\">\
+            <title>Изображение</title>\
+            <style>\
+            html,body{{background-color:#141418;}}\
+            body{{margin:0;padding:48px;color:#e6e6ec;}}\
+            h1{{font-size:26px;color:#ff8800;}}\
+            p{{font-size:15px;color:#a0a0ac;}}\
+            </style>\
+            </head>\
+            <body>\
+            <h1>Изображение</h1>\
+            <p>Формат: {mime}</p>\
+            <p>Размер: {} байт</p>\
+            <p>Просмотр отдельных изображений пока не реализован.</p>\
+            </body>\
+            </html>",
+            bytes.len()
+        );
+    }
+
+    let is_html = kind.is_empty() || matches!(kind.as_str(), "text/html" | "application/xhtml+xml");
+
+    let is_text = kind.starts_with("text/")
+        || kind.ends_with("+json")
+        || kind.ends_with("+xml")
+        || matches!(
+            kind.as_str(),
+            "application/json"
+                | "application/xml"
+                | "application/javascript"
+                | "application/x-javascript"
+        );
+
+    if !is_html && !is_text {
+        let mime = html_escape(&kind);
+
+        return format!(
+            "<!DOCTYPE html>\
+            <html lang=\"ru\">\
+            <head>\
+            <meta charset=\"utf-8\">\
+            <title>Неподдерживаемый формат</title>\
+            <style>\
+            html,body{{background-color:#141418;}}\
+            body{{margin:0;padding:48px;color:#e6e6ec;}}\
+            h1{{font-size:26px;color:#ff8800;}}\
+            </style>\
+            </head>\
+            <body>\
+            <h1>Неподдерживаемый формат</h1>\
+            <p>Тип содержимого: {mime}</p>\
+            <p>Размер: {} байт</p>\
+            </body>\
+            </html>",
+            bytes.len()
+        );
+    }
+
+    let text = decode_body(bytes, content_type);
 
     if is_html {
         return text;
     }
 
-    let title = if kind.is_empty() { "Документ" } else { kind.as_str() };
     format!(
-        "<!DOCTYPE html><html lang=\"ru\"><head><meta charset=\"utf-8\"><title>{}</title>\
-         <style>html,body{{background-color:#101014;}}body{{margin:0;padding:24px;color:#e6e6ec;}}\
-         pre{{white-space:pre-wrap;font-family:monospace;font-size:14px;}}</style></head>\
-         <body><pre>{}</pre></body></html>",
-        html_escape(title),
+        "<!DOCTYPE html>\
+        <html lang=\"ru\">\
+        <head>\
+        <meta charset=\"utf-8\">\
+        <title>{}</title>\
+        <style>\
+        html,body{{background-color:#101014;}}\
+        body{{margin:0;padding:24px;color:#e6e6ec;}}\
+        pre{{white-space:pre-wrap;font-family:monospace;font-size:14px;}}\
+        </style>\
+        </head>\
+        <body>\
+        <pre>{}</pre>\
+        </body>\
+        </html>",
+        html_escape(&kind),
         html_escape(&text)
     )
 }
@@ -251,19 +344,19 @@ fn utf8_width(byte: u8) -> usize {
 
 /// Windows-1251 high half (0x80..=0xBF; 0xC0..=0xFF map to U+0410..=U+044F).
 const CP1251_LOW: [u32; 64] = [
-    0x0402, 0x0403, 0x201A, 0x0453, 0x201E, 0x2026, 0x2020, 0x2021, 0x20AC, 0x2030, 0x0409,
-    0x2039, 0x040A, 0x040C, 0x040B, 0x040F, 0x0452, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x0098, 0x2122, 0x0459, 0x203A, 0x045A, 0x045C, 0x045B, 0x045F, 0x00A0,
-    0x040E, 0x045E, 0x0408, 0x00A4, 0x0490, 0x00A6, 0x00A7, 0x0401, 0x00A9, 0x0404, 0x00AB,
-    0x00AC, 0x00AD, 0x00AE, 0x0407, 0x00B0, 0x00B1, 0x0406, 0x0456, 0x0491, 0x00B5, 0x00B6,
-    0x00B7, 0x0451, 0x2116, 0x0454, 0x00BB, 0x0458, 0x0405, 0x0455, 0x0457,
+    0x0402, 0x0403, 0x201A, 0x0453, 0x201E, 0x2026, 0x2020, 0x2021, 0x20AC, 0x2030, 0x0409, 0x2039,
+    0x040A, 0x040C, 0x040B, 0x040F, 0x0452, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x0098, 0x2122, 0x0459, 0x203A, 0x045A, 0x045C, 0x045B, 0x045F, 0x00A0, 0x040E, 0x045E, 0x0408,
+    0x00A4, 0x0490, 0x00A6, 0x00A7, 0x0401, 0x00A9, 0x0404, 0x00AB, 0x00AC, 0x00AD, 0x00AE, 0x0407,
+    0x00B0, 0x00B1, 0x0406, 0x0456, 0x0491, 0x00B5, 0x00B6, 0x00B7, 0x0451, 0x2116, 0x0454, 0x00BB,
+    0x0458, 0x0405, 0x0455, 0x0457,
 ];
 
 /// Windows-1252 high half (0x80..=0x9F; 0xA0..=0xFF map to U+00A0..=U+00FF).
 const CP1252_LOW: [u32; 32] = [
-    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
-    0x2039, 0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
-    0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
+    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039,
+    0x0152, 0x008D, 0x017D, 0x008F, 0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178,
 ];
 
 fn cp1251(byte: u8) -> char {
@@ -304,7 +397,11 @@ pub fn normalize_input(raw: &str) -> Option<String> {
             && !rest.is_empty()
             && !text.chars().any(char::is_whitespace);
 
-        return Some(if valid { text.to_string() } else { search_url(text) });
+        return Some(if valid {
+            text.to_string()
+        } else {
+            search_url(text)
+        });
     }
 
     if !text.chars().any(char::is_whitespace) && looks_like_host(text) {
@@ -327,7 +424,8 @@ fn looks_like_host(text: &str) -> bool {
         return false;
     }
 
-    if host.eq_ignore_ascii_case("localhost") || host.to_ascii_lowercase().starts_with("localhost:") {
+    if host.eq_ignore_ascii_case("localhost") || host.to_ascii_lowercase().starts_with("localhost:")
+    {
         return true;
     }
 
@@ -369,6 +467,45 @@ fn is_plain_http(text: &str) -> bool {
     lower == "localhost" || lower.ends_with(".local") || lower.parse::<std::net::Ipv4Addr>().is_ok()
 }
 
+fn normalize_path(path: &str) -> String {
+    let (path, suffix) = match path.find(['?', '#']) {
+        Some(index) => (&path[..index], &path[index..]),
+        None => (path, ""),
+    };
+
+    let trailing_slash = path.ends_with("/.") || path.ends_with("/..");
+
+    let path = path.strip_prefix('/').unwrap_or(path);
+
+    let mut segments: Vec<&str> = Vec::new();
+
+    for segment in path.split('/') {
+        match segment {
+            "." => {}
+
+            ".." => {
+                segments.pop();
+            }
+
+            other => {
+                segments.push(other);
+            }
+        }
+    }
+
+    if trailing_slash {
+        segments.push("");
+    }
+
+    let mut result = String::with_capacity(path.len() + suffix.len() + 1);
+
+    result.push('/');
+    result.push_str(&segments.join("/"));
+    result.push_str(suffix);
+
+    result
+}
+
 /// Resolve a link target against the current page URL: absolute URLs pass
 /// through, `//host` inherits the scheme, `/path`, `?query` and relative paths
 /// are joined to the base. Fragments (`#id`) are returned unchanged.
@@ -385,16 +522,14 @@ pub fn resolve_href(base: &str, href: &str) -> String {
 
     if href.starts_with("//") {
         let scheme = base.split_once("://").map_or("https", |(scheme, _)| scheme);
-        return format!("{scheme}:{href}");
-    }
 
-    if href.contains("://") {
-        return href.to_string();
+        return format!("{scheme}:{href}");
     }
 
     if let Some(colon) = href.find(':') {
         let scheme = &href[..colon];
-        if !scheme.is_empty()
+
+        if scheme.starts_with(|c: char| c.is_ascii_alphabetic())
             && scheme
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
@@ -411,18 +546,29 @@ pub fn resolve_href(base: &str, href: &str) -> String {
         Some(index) => (&rest[..index], &rest[index..]),
         None => (rest, "/"),
     };
-    let path = path.split('#').next().unwrap_or(path);
+
+    let clean = path
+        .split(['?', '#'])
+        .next()
+        .filter(|path| !path.is_empty())
+        .unwrap_or("/");
 
     if href.starts_with('/') {
-        format!("{scheme}://{authority}{href}")
-    } else if href.starts_with('?') {
-        let clean = path.split('?').next().unwrap_or("/");
-        format!("{scheme}://{authority}{clean}{href}")
-    } else {
-        let clean = path.split('?').next().unwrap_or("/");
-        let dir = &clean[..=clean.rfind('/').unwrap_or(0)];
-        format!("{scheme}://{authority}{dir}{href}")
+        return format!("{scheme}://{authority}{}", normalize_path(href));
     }
+
+    if href.starts_with('?') {
+        return format!("{scheme}://{authority}{clean}{href}");
+    }
+
+    let directory = match clean.rfind('/') {
+        Some(index) => &clean[..=index],
+        None => "/",
+    };
+
+    let joined = format!("{directory}{href}");
+
+    format!("{scheme}://{authority}{}", normalize_path(&joined))
 }
 
 /// The `q` value of a `mandarin://search?q=...` URL (`None` for other URLs).
@@ -469,7 +615,10 @@ fn encode_component(text: &str) -> String {
     for &byte in text.as_bytes() {
         if byte <= 0x20
             || byte >= 0x7F
-            || matches!(byte, b'"' | b'<' | b'>' | b'`' | b'\\' | b'{' | b'}' | b'|' | b'^')
+            || matches!(
+                byte,
+                b'"' | b'<' | b'>' | b'`' | b'\\' | b'{' | b'}' | b'|' | b'^'
+            )
         {
             out.push_str(&format!("%{byte:02X}"));
         } else {
@@ -507,7 +656,8 @@ fn decode_utf8_runs(text: &str) -> String {
 
     while index < bytes.len() {
         if bytes[index] == b'%' && index + 2 < bytes.len() {
-            if let (Some(high), Some(low)) = (hex_digit(bytes[index + 1]), hex_digit(bytes[index + 2]))
+            if let (Some(high), Some(low)) =
+                (hex_digit(bytes[index + 1]), hex_digit(bytes[index + 2]))
             {
                 let lead = high * 16 + low;
                 let width = match lead {
@@ -743,7 +893,9 @@ fn tag_style_attribute(lower: &str, html: &str, tag: &str) -> Option<String> {
 
         match lower.as_bytes().get(after) {
             Some(b' ' | b'\t' | b'\n' | b'\r' | b'>') => {
-                let end = lower[after..].find('>').map_or(lower.len(), |index| after + index);
+                let end = lower[after..]
+                    .find('>')
+                    .map_or(lower.len(), |index| after + index);
                 let tag_lower = &lower[after..end];
                 let tag_text = &html[after..end];
 
@@ -755,7 +907,8 @@ fn tag_style_attribute(lower: &str, html: &str, tag: &str) -> Option<String> {
                         || tag_lower.as_bytes()[attr_start - 1].is_ascii_whitespace();
                     let rest = tag_text[attr_start + 5..].trim_start();
 
-                    if let Some(value) = before_ok.then_some(rest).and_then(|r| r.strip_prefix('=')) {
+                    if let Some(value) = before_ok.then_some(rest).and_then(|r| r.strip_prefix('='))
+                    {
                         let value = value.trim_start();
                         let quote = value.chars().next()?;
 
@@ -802,7 +955,10 @@ fn declarations_background(declarations: &str) -> Option<Option<u32>> {
         for token in value_tokens(value) {
             let token = token.trim_end_matches(',').to_ascii_lowercase();
 
-            if matches!(token.as_str(), "transparent" | "none" | "initial" | "inherit") {
+            if matches!(
+                token.as_str(),
+                "transparent" | "none" | "initial" | "inherit"
+            ) {
                 result = Some(None);
                 break;
             }
@@ -1026,8 +1182,14 @@ mod tests {
         let base = "https://example.com/a/b.html?x=1";
         assert_eq!(resolve_href(base, "c.html"), "https://example.com/a/c.html");
         assert_eq!(resolve_href(base, "/x"), "https://example.com/x");
-        assert_eq!(resolve_href(base, "?q=2"), "https://example.com/a/b.html?q=2");
-        assert_eq!(resolve_href(base, "//cdn.example.org/x"), "https://cdn.example.org/x");
+        assert_eq!(
+            resolve_href(base, "?q=2"),
+            "https://example.com/a/b.html?q=2"
+        );
+        assert_eq!(
+            resolve_href(base, "//cdn.example.org/x"),
+            "https://cdn.example.org/x"
+        );
         assert_eq!(resolve_href(base, "#top"), "#top");
         assert_eq!(resolve_href(base, "mailto:a@b.c"), "mailto:a@b.c");
         assert_eq!(
@@ -1072,8 +1234,14 @@ mod tests {
 
     #[test]
     fn header_charset_parsing() {
-        assert_eq!(header_charset("text/html; charset=UTF-8"), Some("UTF-8".to_string()));
-        assert_eq!(header_charset("text/html; charset=\"koi8-r\""), Some("koi8-r".to_string()));
+        assert_eq!(
+            header_charset("text/html; charset=UTF-8"),
+            Some("UTF-8".to_string())
+        );
+        assert_eq!(
+            header_charset("text/html; charset=\"koi8-r\""),
+            Some("koi8-r".to_string())
+        );
         assert_eq!(header_charset("text/html"), None);
     }
 
@@ -1138,7 +1306,10 @@ mod tests {
             "https://ru.wikipedia.org/wiki/Заглавная_страница"
         );
         // Escapes that are not UTF-8 text stay as they are.
-        assert_eq!(pretty_url("https://a.test/?q=100%25%20x"), "https://a.test/?q=100%25%20x");
+        assert_eq!(
+            pretty_url("https://a.test/?q=100%25%20x"),
+            "https://a.test/?q=100%25%20x"
+        );
         assert_eq!(pretty_url("mandarin://newtab"), "mandarin://newtab");
 
         assert_eq!(
@@ -1148,5 +1319,98 @@ mod tests {
         // Round trip: a pretty URL encodes back to the wire form.
         assert_eq!(encode_request_url(&pretty_url(url)), url);
         assert_eq!(encode_request_url("mandarin://newtab"), "mandarin://newtab");
+    }
+    #[test]
+    fn relative_parent_directory() {
+        assert_eq!(
+            resolve_href("https://example.com/docs/pages/index.html", "../test.html"),
+            "https://example.com/docs/test.html"
+        );
+    }
+
+    #[test]
+    fn relative_multiple_parent_directories() {
+        assert_eq!(
+            resolve_href("https://example.com/a/b/c/index.html", "../../page.html"),
+            "https://example.com/a/page.html"
+        );
+    }
+
+    #[test]
+    fn relative_current_directory() {
+        assert_eq!(
+            resolve_href("https://example.com/docs/index.html", "./page.html"),
+            "https://example.com/docs/page.html"
+        );
+    }
+
+    #[test]
+    fn relative_directory_preserves_slash() {
+        assert_eq!(
+            resolve_href("https://example.com/docs/index.html", "assets/"),
+            "https://example.com/docs/assets/"
+        );
+    }
+
+    #[test]
+    fn path_normalization_preserves_query() {
+        assert_eq!(
+            normalize_path("/docs/../search?q=rust&page=2"),
+            "/search?q=rust&page=2"
+        );
+    }
+
+    #[test]
+    fn path_normalization_preserves_fragment() {
+        assert_eq!(normalize_path("/docs/../page#section"), "/page#section");
+    }
+
+    #[test]
+    fn path_normalization_preserves_empty_segments() {
+        assert_eq!(normalize_path("/a//b"), "/a//b");
+    }
+
+    #[test]
+    fn path_normalization_does_not_escape_root() {
+        assert_eq!(normalize_path("/../../index.html"), "/index.html");
+    }
+
+    #[test]
+    fn path_normalization_preserves_terminal_directory() {
+        assert_eq!(normalize_path("/docs/sub/.."), "/docs/");
+
+        assert_eq!(normalize_path("/docs/."), "/docs/");
+    }
+
+    #[test]
+    fn base_with_query_and_without_path() {
+        assert_eq!(
+            resolve_href("https://example.com?q=123", "page.html"),
+            "https://example.com/page.html"
+        );
+    }
+
+    #[test]
+    fn image_mime_is_not_html() {
+        let result = html_from_body(b"<script>test()</script>", "image/png");
+
+        assert!(!result.contains("<script>"));
+        assert!(result.contains("image/png"));
+    }
+
+    #[test]
+    fn plain_text_is_escaped() {
+        let result = html_from_body(b"<strong>Mandarin</strong>", "text/plain");
+
+        assert!(result.contains("&lt;strong&gt;"));
+        assert!(!result.contains("<strong>"));
+    }
+
+    #[test]
+    fn json_is_displayed_as_text() {
+        let result = html_from_body(br#"{"name":"Mandarin"}"#, "application/json");
+
+        assert!(result.contains("<pre>"));
+        assert!(result.contains("Mandarin"));
     }
 }

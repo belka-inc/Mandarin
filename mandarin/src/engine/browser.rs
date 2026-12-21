@@ -5,7 +5,8 @@
 use super::input;
 use super::navigation::{self, NavError, PageData};
 use super::page::Page;
-use super::{AppEvent, Engine, Focus, Status, TESTS, NEW_TAB};
+use super::{AppEvent, Engine, Focus, NEW_TAB, Status, TESTS};
+use crate::ui::tabs::{self, TabHit};
 use crate::ui::theme::*;
 use crate::ui::toolbar::{self, Hit};
 
@@ -39,7 +40,11 @@ pub struct PendingNav {
 }
 
 fn color(hex: u32) -> Color {
-    Color::rgb(((hex >> 16) & 0xFF) as u8, ((hex >> 8) & 0xFF) as u8, (hex & 0xFF) as u8)
+    Color::rgb(
+        ((hex >> 16) & 0xFF) as u8,
+        ((hex >> 8) & 0xFF) as u8,
+        (hex & 0xFF) as u8,
+    )
 }
 
 fn color_alpha(hex: u32, alpha: u8) -> Color {
@@ -118,7 +123,16 @@ fn remove_after(text: &mut String, caret: usize) -> Option<usize> {
     Some(caret)
 }
 
-fn fill_rect(pixels: &mut [u32], width: u32, height: u32, x: f32, y: f32, w: f32, h: f32, color: u32) {
+fn fill_rect(
+    pixels: &mut [u32],
+    width: u32,
+    height: u32,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    color: u32,
+) {
     if width == 0 || height == 0 {
         return;
     }
@@ -180,7 +194,8 @@ impl Engine {
                         self.fetch_remote(url.to_string(), None, record)
                     }
                     Some(other) => {
-                        self.status = Some(Status::Info(format!("Протокол {other}: не поддерживается")));
+                        self.status =
+                            Some(Status::Info(format!("Протокол {other}: не поддерживается")));
                         self.toolbar.mark_dirty();
                         true
                     }
@@ -306,7 +321,9 @@ impl Engine {
                 if let Err(error) = spawned {
                     self.finish_navigation(
                         generation,
-                        Err(NavError::Transport(format!("Не удалось запустить загрузку: {error}"))),
+                        Err(NavError::Transport(format!(
+                            "Не удалось запустить загрузку: {error}"
+                        ))),
                     );
                 }
             }
@@ -393,7 +410,7 @@ impl Engine {
     }
 
     pub fn open_new_tab(&mut self) -> bool {
-        self.go(navigation::NEW_TAB_URL, true)
+        self.new_tab()
     }
 
     /// The URL shown in the address bar (the destination while loading).
@@ -418,6 +435,13 @@ impl Engine {
             return Hover::None;
         }
 
+        if (y as usize) < TAB_BAR_HEIGHT {
+            return match tabs::hit(x, y, self.tabs.len(), self.toolbar.width) {
+                Some(_) => Hover::Link,
+                None => Hover::None,
+            };
+        }
+
         if (y as usize) < TOOLBAR_HEIGHT {
             return match toolbar::hit(&toolbar::rects(self.toolbar.width), x, y) {
                 Some(Hit::Address) => Hover::Text,
@@ -432,7 +456,12 @@ impl Engine {
 
         let page_y = y - TOOLBAR_HEIGHT as f32 + self.scroll.y;
 
-        if layout.links.iter().rev().any(|link| link.contains(x, page_y)) {
+        if layout
+            .links
+            .iter()
+            .rev()
+            .any(|link| link.contains(x, page_y))
+        {
             return Hover::Link;
         }
 
@@ -479,7 +508,10 @@ impl Engine {
     /// A left click at window coordinates.
     pub fn mouse_click(&mut self, x: f32, y: f32) -> bool {
         if std::env::var_os("MANDARIN_DEBUG_INPUT").is_some() {
-            eprintln!("[Input] click ({x:.0}, {y:.0}) focus={:?}", self.focus.as_ref().map(|f| f.field.id.clone()));
+            eprintln!(
+                "[Input] click ({x:.0}, {y:.0}) focus={:?}",
+                self.focus.as_ref().map(|f| f.field.id.clone())
+            );
         }
 
         if y < 0.0 {
@@ -493,10 +525,33 @@ impl Engine {
         self.page_click(x, y - TOOLBAR_HEIGHT as f32)
     }
 
+    /// A middle click: closes the tab under the cursor.
+    pub fn middle_click(&mut self, x: f32, y: f32) -> bool {
+        match tabs::hit(x, y, self.tabs.len(), self.toolbar.width) {
+            Some(TabHit::Switch(index) | TabHit::Close(index)) => self.close_tab(index),
+            _ => false,
+        }
+    }
+
+    fn tab_strip_click(&mut self, x: f32, y: f32) -> bool {
+        match tabs::hit(x, y, self.tabs.len(), self.toolbar.width) {
+            Some(TabHit::Switch(index)) => self.switch_tab(index),
+            Some(TabHit::Close(index)) => self.close_tab(index),
+            Some(TabHit::New) => self.new_tab(),
+            None if self.toolbar.editing => self.blur_toolbar(),
+            None => false,
+        }
+    }
+
     pub fn toolbar_click(&mut self, x: f32, y: f32) -> bool {
+        if (y as usize) < TAB_BAR_HEIGHT {
+            return self.tab_strip_click(x, y);
+        }
+
         match toolbar::hit(&toolbar::rects(self.toolbar.width), x, y) {
             Some(Hit::Back) if self.can_back() => self.back(),
             Some(Hit::Forward) if self.can_forward() => self.forward(),
+            Some(Hit::Reload) if self.pending.is_some() => self.stop_loading(),
             Some(Hit::Reload) => self.reload(),
             Some(Hit::Home) => self.home(),
             Some(Hit::Address) => self.focus_toolbar(),
@@ -527,7 +582,10 @@ impl Engine {
             if let Some(submit) = layout.submits.iter().rev().find(|s| s.contains(x, page_y)) {
                 Action::Post(submit.action.clone(), submit.body.clone())
             } else if let Some(link) = layout.links.iter().rev().find(|l| l.contains(x, page_y)) {
-                Action::Link(link.href.clone(), layout.element_at(x, page_y).map(str::to_string))
+                Action::Link(
+                    link.href.clone(),
+                    layout.element_at(x, page_y).map(str::to_string),
+                )
             } else if let Some(id) = layout.element_at(x, page_y) {
                 Action::Element(id.to_string())
             } else {
@@ -538,7 +596,7 @@ impl Engine {
         let acted = match action {
             Action::Post(action, body) => {
                 let url = navigation::resolve_href(&self.page.url, &action);
-                self.fetch_remote(url, Some(body), true)
+                self.submit_post(&url, body, true)
             }
             Action::Link(href, id) => {
                 if let Some(id) = id {
@@ -700,7 +758,11 @@ fn explicit_scheme(url: &str) -> Option<String> {
 impl Engine {
     /// Give keyboard focus to a page text field.
     pub fn focus_field(&mut self, node: NodeId) -> bool {
-        if self.focus.as_ref().is_some_and(|focus| focus.field.node == node) {
+        if self
+            .focus
+            .as_ref()
+            .is_some_and(|focus| focus.field.node == node)
+        {
             return false;
         }
 
@@ -733,7 +795,7 @@ impl Engine {
         true
     }
 
-    fn focus_toolbar(&mut self) -> bool {
+    pub(super) fn focus_toolbar(&mut self) -> bool {
         if self.toolbar.editing && self.toolbar.selected {
             return false;
         }
@@ -780,12 +842,50 @@ impl Engine {
 
 impl Engine {
     /// Handle a pressed key. Returns whether the frame needs a redraw.
-    pub fn key(&mut self, key: &Key, ctrl: bool, alt: bool, repeat: bool) -> bool {
+    pub fn key(&mut self, key: &Key, ctrl: bool, alt: bool, shift: bool, repeat: bool) -> bool {
+        if ctrl && !alt && !shift && matches!(key, Key::Character(c) if c.as_str() == ",") {
+            if !repeat {
+                self.toggle_settings();
+
+                println!(
+                    "[Chrome] Settings: {}",
+                    if self.settings_open() {
+                        "Opened"
+                    } else {
+                        "Closed"
+                    }
+                );
+            }
+
+            return true;
+        }
+
+        if self.settings_open() {
+            if matches!(key, Key::Named(winit::keyboard::NamedKey::Escape)) {
+                self.close_settings();
+
+                println!("[Chrome] Settings: Closed");
+
+                return true;
+            }
+        }
+        if ctrl {
+            match key {
+                Key::Named(NamedKey::Tab) if shift => return self.prev_tab(),
+                Key::Named(NamedKey::Tab) => return self.next_tab(),
+                Key::Named(NamedKey::PageDown) => return self.next_tab(),
+                Key::Named(NamedKey::PageUp) => return self.prev_tab(),
+                _ => {}
+            }
+        }
+
         if ctrl {
             if let Key::Character(chars) = key {
                 return match chars.to_ascii_lowercase().as_str() {
                     "l" => self.focus_toolbar(),
                     "r" if !repeat => self.reload(),
+                    "t" if !repeat => self.new_tab(),
+                    "w" if !repeat => self.close_active_tab(),
                     "a" if self.toolbar.editing => self.select_address_all(),
                     _ => false,
                 };
@@ -817,7 +917,9 @@ impl Engine {
 
             Key::Named(NamedKey::ArrowLeft) if editing || in_field => self.move_caret(Caret::Left),
 
-            Key::Named(NamedKey::ArrowRight) if editing || in_field => self.move_caret(Caret::Right),
+            Key::Named(NamedKey::ArrowRight) if editing || in_field => {
+                self.move_caret(Caret::Right)
+            }
 
             Key::Named(NamedKey::Home) if editing || in_field => self.move_caret(Caret::Home),
 
@@ -858,7 +960,11 @@ impl Engine {
     /// Type committed text (keyboard input or IME composition).
     pub fn type_str(&mut self, text: &str) -> bool {
         if std::env::var_os("MANDARIN_DEBUG_INPUT").is_some() {
-            eprintln!("[Input] type {text:?} toolbar={} focus={:?}", self.toolbar.editing, self.focus.as_ref().map(|f| f.field.id.clone()));
+            eprintln!(
+                "[Input] type {text:?} toolbar={} focus={:?}",
+                self.toolbar.editing,
+                self.focus.as_ref().map(|f| f.field.id.clone())
+            );
         }
 
         if self.toolbar.editing {
@@ -1045,19 +1151,45 @@ impl Engine {
             return self.go(&url, true);
         }
 
-        if let Some((action, body)) = argus_layout::form_post_data_for_field(&self.page.document, node) {
+        if let Some((action, body)) =
+            argus_layout::form_post_data_for_field(&self.page.document, node)
+        {
             let url = navigation::resolve_href(&self.page.url, &action);
 
-            return self.fetch_remote(url, Some(body), true);
+            return self.submit_post(&url, body, true);
         }
 
         false
+    }
+
+    fn submit_post(&mut self, url: &str, body: String, record: bool) -> bool {
+        if url.starts_with(navigation::SEARCH_ACTION) {
+            let query = body
+                .split('&')
+                .find_map(|pair| pair.strip_prefix("q="))
+                .map(navigation::form_decode)
+                .unwrap_or_default();
+            return self.navigate(&query);
+        }
+        match explicit_scheme(url).as_deref() {
+            Some("http" | "https") => self.fetch_remote(url.to_string(), Some(body), record),
+            Some(other) => {
+                self.status = Some(Status::Info(format!("POST для {other}: не поддерживается")));
+                self.toolbar.mark_dirty();
+                true
+            }
+            None => self.show_error(url, "Некорректный адрес формы.", record),
+        }
     }
 
     /// Escape: leave the address bar (discarding the edit) or unfocus a field.
     pub fn escape(&mut self) -> bool {
         if self.toolbar.editing {
             return self.blur_toolbar();
+        }
+
+        if self.pending.is_some() {
+            return self.stop_loading();
         }
 
         self.blur_field()
@@ -1213,9 +1345,12 @@ impl Engine {
 
         let rects = toolbar::rects(width);
 
-        list.rects.push(fill(0.0, 0.0, width, height, color(TOOLBAR), 0.0));
+        list.rects
+            .push(fill(0.0, 0.0, width, height, color(TOOLBAR), 0.0));
         list.rects
             .push(fill(0.0, height - 1.0, width, 1.0, color(BORDER), 0.0));
+
+        self.paint_tab_strip(&mut list, width);
 
         // Navigation buttons.
         let back_enabled = self.can_back();
@@ -1223,8 +1358,22 @@ impl Engine {
 
         let buttons = [
             (rects.back, Hit::Back, back_enabled, self.icon(&['←', '<'])),
-            (rects.forward, Hit::Forward, forward_enabled, self.icon(&['→', '>'])),
-            (rects.reload, Hit::Reload, true, self.icon(&['↻', '⟳', 'R'])),
+            (
+                rects.forward,
+                Hit::Forward,
+                forward_enabled,
+                self.icon(&['→', '>']),
+            ),
+            (
+                rects.reload,
+                Hit::Reload,
+                true,
+                if self.pending.is_some() {
+                    self.icon(&['✕', '×', 'X'])
+                } else {
+                    self.icon(&['↻', '⟳', 'R'])
+                },
+            ),
             (rects.home, Hit::Home, true, self.icon(&['⌂', 'H'])),
         ];
 
@@ -1236,11 +1385,19 @@ impl Engine {
                 rect[1],
                 rect[2],
                 rect[3],
-                color(if hovered { TOOLBAR_BUTTON_HOVER } else { TOOLBAR_BUTTON }),
+                color(if hovered {
+                    TOOLBAR_BUTTON_HOVER
+                } else {
+                    TOOLBAR_BUTTON
+                }),
                 8.0,
             ));
 
-            let icon_color = if enabled { color(TEXT) } else { color(TEXT_DIM) };
+            let icon_color = if enabled {
+                color(TEXT)
+            } else {
+                color(TEXT_DIM)
+            };
 
             self.push_icon(&mut list, rect, glyph, icon_color);
         }
@@ -1252,9 +1409,9 @@ impl Engine {
         let baseline = address[1] + address[3] / 2.0 + size * 0.35;
         let start_x = address[0] + padding;
         let status = self.status_label();
-        let status_width = status
-            .as_ref()
-            .map_or(0.0, |(text, _)| self.text_engine.measure(text, 12.5, 0, false, false) + 16.0);
+        let status_width = status.as_ref().map_or(0.0, |(text, _)| {
+            self.text_engine.measure(text, 12.5, 0, false, false) + 16.0
+        });
         let text_max = (address[2] - padding * 2.0 - status_width).max(0.0);
 
         if self.toolbar.editing && address[2] > 4.0 {
@@ -1298,7 +1455,8 @@ impl Engine {
                 ));
             }
 
-            list.runs.push(text_run(start_x, baseline, display, size, color(TEXT)));
+            list.runs
+                .push(text_run(start_x, baseline, display, size, color(TEXT)));
             list.rects.push(fill(
                 start_x + caret_x,
                 address[1] + 8.0,
@@ -1320,7 +1478,8 @@ impl Engine {
                 ));
             } else {
                 let (display, _) = self.fit_text(&url, size, text_max);
-                list.runs.push(text_run(start_x, baseline, display, size, color(TEXT)));
+                list.runs
+                    .push(text_run(start_x, baseline, display, size, color(TEXT)));
             }
         }
 
@@ -1350,6 +1509,84 @@ impl Engine {
         }
 
         list
+    }
+
+    fn paint_tab_strip(&self, list: &mut DisplayList, width: f32) {
+        let count = self.tabs.len();
+
+        list.rects.push(fill(
+            0.0,
+            0.0,
+            width,
+            TAB_BAR_HEIGHT as f32,
+            color(BACKGROUND),
+            0.0,
+        ));
+
+        for index in 0..count {
+            let rect = tabs::tab_rect(index, count, width);
+            let active = index == self.active_tab;
+            let fill_color = if active { TOOLBAR } else { TOOLBAR_BUTTON };
+
+            list.rects.push(fill(
+                rect[0],
+                rect[1],
+                rect[2],
+                rect[3],
+                color(fill_color),
+                8.0,
+            ));
+
+            if active {
+                // Square off the bottom so the tab joins the toolbar.
+                list.rects.push(fill(
+                    rect[0],
+                    rect[1] + rect[3] / 2.0,
+                    rect[2],
+                    rect[3] / 2.0,
+                    color(fill_color),
+                    0.0,
+                ));
+            }
+
+            let closable = tabs::has_close_button(rect, count);
+            let reserved = if closable {
+                tabs::CLOSE_SIZE + 10.0
+            } else {
+                0.0
+            };
+            let size = 12.5;
+            let (label, _) = self.fit_text(&self.tab_label(index), size, rect[2] - 24.0 - reserved);
+
+            list.runs.push(text_run(
+                rect[0] + 12.0,
+                rect[1] + rect[3] / 2.0 + size * 0.35,
+                label,
+                size,
+                color(if active { TEXT } else { TEXT_MUTED }),
+            ));
+
+            if closable {
+                let glyph = self.icon(&['×', 'x']);
+
+                self.push_icon(list, tabs::close_rect(rect), glyph, color(TEXT_MUTED));
+            }
+        }
+
+        let button = tabs::new_button_rect(count, width);
+
+        list.rects.push(fill(
+            button[0],
+            button[1],
+            button[2],
+            button[3],
+            color(TOOLBAR_BUTTON),
+            6.0,
+        ));
+
+        let glyph = self.icon(&['+']);
+
+        self.push_icon(list, button, glyph, color(TEXT));
     }
 
     fn status_label(&self) -> Option<(String, Color)> {
@@ -1415,7 +1652,10 @@ impl Engine {
     fn caret_geometry(&self) -> Option<(f32, f32, f32, f32)> {
         let focus = self.focus.as_ref()?;
         let layout = self.layout_cache.get()?;
-        let bound = layout.bounds.iter().find(|bound| bound.id == focus.field.id)?;
+        let bound = layout
+            .bounds
+            .iter()
+            .find(|bound| bound.id == focus.field.id)?;
 
         let computed = |name: &str| {
             bound
@@ -1430,8 +1670,9 @@ impl Engine {
             .and_then(|value| value.trim().parse::<f32>().ok())
             .unwrap_or(16.0)
             .clamp(8.0, 96.0);
-        let bold = computed("font-weight")
-            .is_some_and(|weight| weight == "bold" || weight.parse::<u32>().is_ok_and(|n| n >= 600));
+        let bold = computed("font-weight").is_some_and(|weight| {
+            weight == "bold" || weight.parse::<u32>().is_ok_and(|n| n >= 600)
+        });
         let italic = computed("font-style") == Some("italic");
         let align = computed("text-align").unwrap_or("left");
 
@@ -1503,7 +1744,16 @@ impl Engine {
             return;
         };
 
-        fill_rect(&mut self.pixels, self.width, self.height, x, y, w, h, ACCENT);
+        fill_rect(
+            &mut self.pixels,
+            self.width,
+            self.height,
+            x,
+            y,
+            w,
+            h,
+            ACCENT,
+        );
     }
 }
 
@@ -1536,7 +1786,10 @@ mod tests {
     #[test]
     fn explicit_schemes_are_detected() {
         assert_eq!(explicit_scheme("mailto:a@b.c"), Some("mailto".to_string()));
-        assert_eq!(explicit_scheme("https://example.com:8080/x"), Some("https".to_string()));
+        assert_eq!(
+            explicit_scheme("https://example.com:8080/x"),
+            Some("https".to_string())
+        );
         assert_eq!(explicit_scheme("#top"), None);
         assert_eq!(explicit_scheme("example.com/a:b"), None);
     }

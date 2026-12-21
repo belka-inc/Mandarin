@@ -6,6 +6,8 @@ description = "Mandarin Web Browser"
 
 [dependencies]
 
+mandarin-chrome = { path = "crates/mandarin-chrome" }
+
 # ==========================
 # Window & Rendering
 # ==========================

@@ -91,3 +91,9 @@ impl TextEngine {
         println!("=================================");
     }
 }
+
+impl mandarin_chrome::TextMetrics for TextEngine {
+    fn width(&self, text: &str, size_px: f32) -> f32 {
+        self.measure(text, size_px, 0, false, false)
+    }
+}

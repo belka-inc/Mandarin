@@ -7,15 +7,17 @@ pub mod navigation;
 pub mod page;
 pub mod renderer;
 pub mod scroll;
+pub mod tabs;
 use crate::typography::TextEngine;
-use std::sync::Arc;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use std::time::Instant;
 
 use argus_gfx::{DisplayList, Font, render_display_list};
 
 use crate::graphics::Renderer;
+use crate::ui::chrome::Chrome;
 use crate::ui::toolbar::Hit;
 
 use winit::event_loop::EventLoopProxy;
@@ -26,6 +28,7 @@ use self::browser::PendingNav;
 use self::layout_cache::LayoutCache;
 use self::page::Page;
 use self::scroll::ScrollState;
+use self::tabs::TabState;
 
 pub const NEW_TAB: &str = include_str!("../../assets/pages/newtab.html");
 
@@ -97,6 +100,7 @@ pub struct Engine {
     pub page: Page,
     pub graphics: Renderer,
     pub text_engine: Arc<TextEngine>,
+    pub chrome: Chrome,
     pub scroll: ScrollState,
     pub layout_cache: LayoutCache,
     /// Event-loop proxy used by background fetches (`None` in headless mode,
@@ -106,6 +110,9 @@ pub struct Engine {
     pub history: Vec<String>,
     pub history_index: usize,
     pub pending: Option<PendingNav>,
+    /// Parked tabs; the active tab's slot is `None` (its state is live above).
+    pub tabs: Vec<Option<TabState>>,
+    pub active_tab: usize,
     generation: u64,
     pub status: Option<Status>,
     pub focus: Option<Focus>,
@@ -153,11 +160,13 @@ impl Engine {
 
         let tests = std::env::args().any(|arg| arg == "--tests");
 
-        let page = if tests {
-            Page::from_html(navigation::TESTS_URL, TESTS)
+        let (mut page, html) = if tests {
+            (Page::from_html(navigation::TESTS_URL, TESTS), TESTS)
         } else {
-            Page::new_tab()
+            (Page::new_tab(), NEW_TAB)
         };
+        input::ensure_field_ids(&mut page.document);
+        let page_background = navigation::page_background(html);
 
         println!("[Argus] Loaded {}", page.url);
 
@@ -172,7 +181,10 @@ impl Engine {
         println!("[Graphics] Background Font Loading enabled");
 
         let mut toolbar = ToolbarState::default();
-        toolbar.text = page.url.clone();
+        toolbar.text = navigation::pretty_url(&page.url);
+
+        let chrome = Chrome::new();
+        chrome.print_info();
 
         Ok(Self {
             font,
@@ -180,16 +192,19 @@ impl Engine {
             page,
             graphics,
             text_engine,
+            chrome,
             scroll: ScrollState::default(),
             layout_cache: LayoutCache::default(),
             proxy,
             history_index: 0,
             pending: None,
+            tabs: vec![None],
+            active_tab: 0,
             generation: 0,
             status: None,
             focus: None,
             toolbar,
-            page_background: None,
+            page_background,
             js_storage: HashMap::new(),
             js_events: Vec::new(),
             pixels: Vec::new(),
@@ -202,6 +217,54 @@ impl Engine {
             render_time_sum: 0.0,
             render_time_max: 0.0,
         })
+    }
+
+    pub fn invalidate_ui(&mut self) {
+        self.toolbar.cache = None;
+        self.toolbar.mark_dirty();
+    }
+
+    pub fn resize_ui(&mut self, width: u32, height: u32) -> bool {
+        if !self.chrome.resize(width, height) {
+            return false;
+        }
+
+        self.invalidate_ui();
+
+        true
+    }
+
+    pub fn refresh_ui(&mut self) {
+        self.chrome.rebuild();
+        self.invalidate_ui();
+        self.dirty = true;
+    }
+
+    pub fn toggle_settings(&mut self) {
+        self.chrome.toggle_panel();
+        self.invalidate_ui();
+    }
+
+    pub fn close_settings(&mut self) -> bool {
+        if !self.chrome.close_panel() {
+            return false;
+        }
+
+        self.invalidate_ui();
+
+        true
+    }
+
+    pub fn settings_open(&self) -> bool {
+        self.chrome.panel_open
+    }
+
+    pub fn content_size(&self) -> (u32, u32) {
+        self.chrome.content_size()
+    }
+
+    pub fn page_position(&self, x: f32, y: f32) -> Option<(f32, f32)> {
+        self.chrome.page_position(x, y)
     }
 
     pub fn scroll_by(&mut self, delta: f32) -> bool {
@@ -250,10 +313,12 @@ impl Engine {
         if self.graphics.take_font_changes() {
             self.text_engine.invalidate();
             self.layout_cache.invalidate();
+            self.invalidate_ui();
             self.dirty = true;
 
             println!("[Typography] Font set changed");
             println!("[Typography] Metrics invalidated");
+            println!("[Chrome] UI cache invalidated");
         }
 
         let size_changed = self.width != width || self.height != height;

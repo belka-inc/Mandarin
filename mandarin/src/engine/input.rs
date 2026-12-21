@@ -18,7 +18,11 @@ pub struct Field {
 /// Walk the whole tree in document order, looking for `id`.
 pub fn find_by_id(doc: &Document, id: &str) -> Option<NodeId> {
     fn walk(doc: &Document, node: NodeId, id: &str) -> Option<NodeId> {
-        if doc.node(node).as_element().is_some_and(|e| e.attr("id") == Some(id)) {
+        if doc
+            .node(node)
+            .as_element()
+            .is_some_and(|e| e.attr("id") == Some(id))
+        {
             return Some(node);
         }
 
@@ -191,7 +195,11 @@ fn toggle_attr(doc: &mut Document, node: NodeId, name: &str) {
 fn select_options(doc: &Document, select: NodeId) -> Vec<NodeId> {
     fn collect(doc: &Document, node: NodeId, out: &mut Vec<NodeId>) {
         for child in doc.children(node) {
-            if doc.node(child).as_element().is_some_and(|e| e.name.is_html("option")) {
+            if doc
+                .node(child)
+                .as_element()
+                .is_some_and(|e| e.name.is_html("option"))
+            {
                 out.push(child);
             }
             collect(doc, child, out);
@@ -277,7 +285,11 @@ pub fn toggle_control(doc: &mut Document, node: NodeId) -> bool {
 fn nth_details(doc: &Document, n: usize) -> Option<NodeId> {
     elements(doc)
         .into_iter()
-        .filter(|&node| doc.node(node).as_element().is_some_and(|e| e.name.is_html("details")))
+        .filter(|&node| {
+            doc.node(node)
+                .as_element()
+                .is_some_and(|e| e.name.is_html("details"))
+        })
         .nth(n)
 }
 
@@ -381,7 +393,10 @@ mod tests {
         let node = find_by_id(&d, "q").unwrap();
         set_value(&mut d, node, "rust");
         assert_eq!(current_value(&d, node), "rust");
-        assert_eq!(d.node(node).as_element().unwrap().attr("value"), Some("rust"));
+        assert_eq!(
+            d.node(node).as_element().unwrap().attr("value"),
+            Some("rust")
+        );
     }
 
     #[test]
@@ -425,7 +440,9 @@ mod tests {
 
     #[test]
     fn select_cycles_options() {
-        let mut d = doc("<select id=\"s\"><option>a</option><option selected>b</option><option>c</option></select>");
+        let mut d = doc(
+            "<select id=\"s\"><option>a</option><option selected>b</option><option>c</option></select>",
+        );
         let s = find_by_id(&d, "s").unwrap();
         let options = select_options(&d, s);
         assert!(toggle_control(&mut d, s));
@@ -437,7 +454,8 @@ mod tests {
 
     #[test]
     fn details_toggle_by_index() {
-        let mut d = doc("<details><summary>s</summary><p>body</p></details><details id=\"d2\"></details>");
+        let mut d =
+            doc("<details><summary>s</summary><p>body</p></details><details id=\"d2\"></details>");
         assert!(toggle_details(&mut d, 1));
         assert!(has_attr(&d, find_by_id(&d, "d2").unwrap(), "open"));
         assert!(!toggle_details(&mut d, 5));
@@ -452,16 +470,28 @@ mod tests {
 
     #[test]
     fn unlabeled_fields_get_synthetic_ids() {
-        let mut d = doc("<form><input name=\"q\" value=\"x\"><input id=\"named\"><textarea></textarea></form>");
+        let mut d = doc(
+            "<form><input name=\"q\" value=\"x\"><input id=\"named\"><textarea></textarea></form>",
+        );
         assert_eq!(ensure_field_ids(&mut d), 2);
 
         let ids: Vec<String> = elements(&d)
             .into_iter()
-            .filter_map(|n| d.node(n).as_element().and_then(|e| e.attr("id")).map(str::to_string))
+            .filter_map(|n| {
+                d.node(n)
+                    .as_element()
+                    .and_then(|e| e.attr("id"))
+                    .map(str::to_string)
+            })
             .collect();
 
         assert!(ids.contains(&"named".to_string()));
-        assert_eq!(ids.iter().filter(|id| id.starts_with("__mandarin-field-")).count(), 2);
+        assert_eq!(
+            ids.iter()
+                .filter(|id| id.starts_with("__mandarin-field-"))
+                .count(),
+            2
+        );
 
         // Idempotent: nothing left to assign.
         assert_eq!(ensure_field_ids(&mut d), 0);
