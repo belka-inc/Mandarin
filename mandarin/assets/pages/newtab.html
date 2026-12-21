@@ -4,56 +4,80 @@
     <meta charset="UTF-8">
     <title>Новая вкладка</title>
     <style>
-        html, body { background-color: #0d0805; }
+        html, body { background-color: #0d0603; }
         body { margin: 0; padding: 0; color: #fff3e8; font-family: sans-serif; }
-        .main { padding-top: 56px; text-align: center; }
-        .fruit { width: 108px; height: 92px; margin: 0 auto; border-radius: 46px; background-color: #ff8a14; border: 4px solid #ffb347; box-sizing: border-box; }
-        .logo { font-size: 52px; font-weight: bold; text-align: center; margin-top: 10px; }
-        .search-wrapper { display: flex; justify-content: center; align-items: center; margin-top: 30px; }
-        .search { width: 520px; box-sizing: border-box; background-color: #1e140d; color: #fff3e8; border: 1px solid #6b3a16; border-radius: 28px; padding: 16px 24px; font-size: 16px; text-align: left; }
+        .scene { position: relative; height: 700px; }
+        .glow { position: absolute; border-radius: 300px; }
+        .g1 { left: 60px; top: 300px; width: 300px; height: 360px; background-image: radial-gradient(#8a3c05, #0d0603); }
+        .g2 { right: 0px; top: 130px; width: 280px; height: 440px; background-image: radial-gradient(#a84a06, #0d0603); }
+        .drop { position: absolute; border-radius: 20px; background-image: radial-gradient(#ffc36b, #b84f05); }
+        .main { position: relative; padding-top: 48px; text-align: center; }
+        .leafs { width: 30px; height: 16px; margin: 0 auto; border-radius: 16px 0 16px 0; background-color: #ffb347; }
+        .fruit { display: flex; justify-content: center; align-items: flex-end; }
+        .seg { width: 30px; border-radius: 16px; margin: 0 1px; background-image: linear-gradient(#ffc04d, #f26a00); }
+        .logo { font-size: 50px; font-weight: bold; text-align: center; margin-top: 8px; }
+        .search-wrapper { display: flex; justify-content: center; align-items: center; margin-top: 24px; }
+        .search { width: 500px; box-sizing: border-box; background-color: #24140a; color: #fff3e8; border: 1px solid #8a4a18; border-radius: 28px; padding: 15px 24px; font-size: 16px; text-align: left; }
         .search[__argus_focus] { outline-width: 2px; outline-style: solid; outline-color: #ff8a14; outline-offset: 2px; }
-        .go { margin-left: 10px; background-color: #ff8a14; color: #1a0d00; border: none; border-radius: 28px; padding: 16px 22px; font-size: 16px; font-weight: bold; }
-        .tiles { display: flex; justify-content: center; gap: 16px; margin-top: 38px; }
-        .tile { display: block; width: 100px; box-sizing: border-box; background-color: #1b120c; border: 1px solid #3d2616; border-radius: 16px; padding: 16px 6px 14px 6px; text-align: center; color: #fff3e8; text-decoration: none; }
-        .badge { display: block; width: 44px; box-sizing: border-box; border-radius: 14px; padding-top: 12px; padding-bottom: 13px; margin: 0 auto 10px auto; font-size: 17px; font-weight: bold; text-align: center; color: #ffffff; }
-        .name { font-size: 13px; }
-        .footer { color: #a88a72; font-size: 13px; margin-top: 72px; text-align: center; }
+        .go { margin-left: 8px; width: 50px; height: 50px; background-color: #ff8a14; color: #ffffff; border: none; border-radius: 25px; font-size: 22px; }
+        .tiles { display: flex; justify-content: center; gap: 14px; margin-top: 34px; }
+        .tile { display: block; width: 92px; box-sizing: border-box; background-color: #1d110a; border: 1px solid #4a2c18; border-radius: 16px; padding: 14px 4px 12px 4px; text-align: center; color: #fff3e8; text-decoration: none; }
+        .badge { display: block; width: 42px; box-sizing: border-box; border-radius: 13px; padding: 11px 0 12px 0; margin: 0 auto 9px auto; font-size: 17px; font-weight: bold; text-align: center; color: #ffffff; }
+        .name { font-size: 12px; }
+        .side { position: absolute; left: 10px; top: 16px; width: 40px; text-align: center; color: #d9b89c; font-size: 20px; }
+        .item { display: block; padding: 9px 0; color: #d9b89c; text-decoration: none; }
+        .home { border-radius: 20px; background-color: #ff8a14; color: #ffffff; }
+        .weather { position: absolute; right: 20px; top: 16px; width: 130px; padding: 12px; border-radius: 14px; border: 1px solid #4a2c18; background-color: #1d110a; font-size: 13px; }
+        .slogan { position: absolute; right: 24px; top: 640px; color: #c79f80; font-size: 13px; }
+        .inspire { position: absolute; left: 70px; top: 630px; padding: 12px 18px; border-radius: 24px; border: 1px solid #4a2c18; background-color: #1d110a; color: #c79f80; font-size: 12px; }
     </style>
 </head>
 <body>
-    <div class="main">
-        <div class="fruit"></div>
-        <div class="logo">Mandarin</div>
+    <div class="scene">
+        <div class="glow g1"></div>
+        <div class="glow g2"></div>
+        <div class="drop" style="left:150px;top:220px;width:14px;height:14px;"></div>
+        <div class="drop" style="left:110px;top:270px;width:8px;height:8px;"></div>
+        <div class="drop" style="right:220px;top:100px;width:18px;height:18px;"></div>
+        <div class="drop" style="right:140px;top:420px;width:10px;height:10px;"></div>
 
-        <form action="mandarin://search" method="get">
-            <div class="search-wrapper">
-                <input class="search" id="q" name="q" type="search"
-                       placeholder="Найти в интернете…"
-                       autocomplete="off" spellcheck="false">
-                <button class="go" type="submit">Найти</button>
+        <div class="main">
+            <div class="leafs"></div>
+            <div class="fruit">
+                <div class="seg" style="height:52px;"></div>
+                <div class="seg" style="height:74px;"></div>
+                <div class="seg" style="height:86px;"></div>
+                <div class="seg" style="height:74px;"></div>
+                <div class="seg" style="height:52px;"></div>
             </div>
-        </form>
+            <div class="logo">Mandarin</div>
 
-        <div class="tiles">
-            <a class="tile" id="tile-youtube" href="https://www.youtube.com">
-                <div class="badge" style="background-color:#ff1a1a;">▶</div>
-                <div class="name">YouTube</div>
-            </a>
-            <a class="tile" id="tile-yandex" href="https://ya.ru">
-                <div class="badge" style="background-color:#fc3f1d;">Я</div>
-                <div class="name">Яндекс</div>
-            </a>
-            <a class="tile" id="tile-vk" href="https://vk.com">
-                <div class="badge" style="background-color:#0077ff;">VK</div>
-                <div class="name">VK</div>
-            </a>
-            <a class="tile" id="tile-telegram" href="https://web.telegram.org">
-                <div class="badge" style="background-color:#229ed9;">T</div>
-                <div class="name">Telegram</div>
-            </a>
+            <form action="mandarin://search" method="get">
+                <div class="search-wrapper">
+                    <input class="search" id="q" name="q" type="search" placeholder="✦  Найти в интернете…" autocomplete="off" spellcheck="false">
+                    <button class="go" type="submit">→</button>
+                </div>
+            </form>
+
+            <div class="tiles">
+                <a class="tile" id="tile-youtube" href="https://www.youtube.com"><div class="badge" style="background-color:#ff1a1a;">▶</div><div class="name">YouTube</div></a>
+                <a class="tile" id="tile-yandex" href="https://ya.ru"><div class="badge" style="background-color:#fc3f1d;">Я</div><div class="name">Яндекс</div></a>
+                <a class="tile" id="tile-vk" href="https://vk.com"><div class="badge" style="background-color:#0077ff;">VK</div><div class="name">VK</div></a>
+                <a class="tile" id="tile-telegram" href="https://web.telegram.org"><div class="badge" style="background-color:#229ed9;">T</div><div class="name">Telegram</div></a>
+                <div class="tile"><div class="badge" style="background-color:#3a2415;">+</div><div class="name">Добавить</div></div>
+            </div>
         </div>
 
-        <div class="footer">Браузер, который согревает</div>
+        <div class="side">
+            <a class="item home" href="mandarin://newtab">⌂</a>
+            <div class="item">☆</div>
+            <div class="item">◷</div>
+            <div class="item">↓</div>
+            <div class="item">⋯</div>
+        </div>
+        <div class="weather">☀ --°C<br>Москва</div>
+        <div class="inspire">Вдохновение в каждой детали</div>
+        <div class="slogan">Браузер, который согревает</div>
     </div>
 </body>
 </html>
