@@ -136,7 +136,7 @@ fn build(b: Base) -> Palette {
 /// A built-in preset's palette (out-of-range indexes clamp to the last preset).
 pub fn preset_palette(i: usize) -> Palette {
     let b = match i.min(PRESET_NAMES.len() - 1) {
-        0 => Base { frame: 0x1f1a16, toolbar: 0x2b241e, tab: 0x2b241e, text: 0xf3e9df, accent: 0xff8a1f, omnibox: 0x17130f, border: 0x3a3029 },
+        0 => Base { frame: 0x140b06, toolbar: 0x21140c, tab: 0x2a1a10, text: 0xfff3e8, accent: 0xff8a14, omnibox: 0x2f1d10, border: 0x4a2c18 },
         1 => Base { frame: 0x1b1f27, toolbar: 0x242a35, tab: 0x2a2f39, text: 0xe6e9ef, accent: 0x4c8bf5, omnibox: 0x151921, border: 0x323a48 },
         2 => Base { frame: 0xdfe3ea, toolbar: 0xffffff, tab: 0xeceff4, text: 0x1c2430, accent: 0x2e86de, omnibox: 0xeef1f6, border: 0xc9d0db },
         3 => Base { frame: 0x161616, toolbar: 0x202020, tab: 0x262626, text: 0xeaeaea, accent: 0xb0b8c4, omnibox: 0x111111, border: 0x333333 },
